@@ -1,0 +1,34 @@
+[project]
+name = "haas2me"
+version = "0.15.2"
+description = "Haas-ja-v1.0 をMacでローカル実行し、自分用に育てる音声入力"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "haas-ja-local[mlx]",
+    "mlx-lm>=0.32.2",
+    "parakeet-mlx>=0.8.0",
+    "sounddevice>=0.5",
+    "sudachidict-full>=20261015",
+    "sudachipy>=0.7.0",
+]
+
+[project.scripts]
+haas2me = "haas2me.cli:main"
+
+[tool.uv.sources]
+haas-ja-local = { path = "third_party/haas-ja-local", editable = true }
+
+[dependency-groups]
+dev = ["pytest>=8"]
+# 公式の .nemo を MLX に変換する時だけ使う（torch など）。配るアプリには入れない
+convert = ["haas-ja-local[convert]"]
+
+[tool.uv]
+default-groups = ["dev", "convert"]
+
+[build-system]
+requires = ["uv_build>=0.13,<0.14"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
