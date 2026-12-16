@@ -29,6 +29,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         var original: String?  // 指示で書き換えた時の、書き換える前の文章
         var raw = ""
         var mode = "polish"
+        // 録音を始めた時の前面のアプリ（0.15.3）。入れる時に前面が変わっていたら、入れずに札へ預ける
+        var app: NSRunningApplication?
     }
 
     /// 直前に入力した文章。指示のキーで、選択がないときの対象になる。
@@ -697,6 +699,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             jobs.append(Job(purpose: .dictate, seconds: seconds, language: heardLanguage))
             engine.sendStop()
         }
+        if !jobs.isEmpty { jobs[jobs.count - 1].app = recordingApp }
         setIcon()
         if let name = remoteName(purpose) {
             // 外部の LLM（0.8.6）: ポップアップを消さずに残し、届いた答えを同じ場所で前から順に入れ替え、終わったら1回だけ消す。
@@ -1066,7 +1069,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// 履歴に1行残す（履歴がオフなら History が何もしない）。入力先は、今の前面のアプリ
     private func remember(text: String, raw: String, mode: String, job: Job) {
         guard !text.isEmpty, job.seconds != nil else { return }  // 試し聞きと、始められなかった録音は残さない
-        let front = NSWorkspace.shared.frontmostApplication
+        let front = job.app ?? NSWorkspace.shared.frontmostApplication
         History.append(HistoryEntry(
             time: Date(), text: text, raw: raw, seconds: job.seconds, appID: front?.bundleIdentifier,
             appName: front?.localizedName, mode: job.purpose == .command || job.preset ? "command" : mode,
@@ -1076,6 +1079,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func finish(_ text: String, job: Job) {
         setIcon()
         guard !text.isEmpty else { return }
+        // 録音中や整えの間に別のアプリへ移った: そのまま打つと、移った先に入ってしまう（0.15.3）。
+        // 元のアプリを前面に戻すと、移った先の作業を勝手に切り替えてしまうので、入れずに札へ預ける
+        if let from = job.app, let front = NSWorkspace.shared.frontmostApplication,
+            front.processIdentifier != from.processIdentifier {
+            log("入力先: 録音を始めた \(from.localizedName ?? "?") から \(front.localizedName ?? "?") へ移ったため、札へ")
+            keepCard.show(text, note: "録音を始めた \(from.localizedName ?? "アプリ") から移りました") { [weak self] in
+                // 「入力」: 今の前面のアプリへ。押したボタンの操作が終わってから打つ
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                    self?.insert(text, job: Job(purpose: .dictate))
+                }
+            }
+            return
+        }
         // 入力先（文字カーソル）が無いときは、入力せずに左下へ浮かせておく（入れると文章がどこかへ消えるため）
         let target = Inserter.target()
         log("入力先: \(target.note)")
