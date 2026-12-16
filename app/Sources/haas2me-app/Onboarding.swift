@@ -43,7 +43,18 @@ final class OnboardingModel: ObservableObject {
     /// 進んだ段を覚えておくか（見た目の確認用の絵を作る時は覚えない）
     var persists = true
     /// 認識エンジンの準備ができたか（試しに話す段で使う）
-    @Published var engineReady = false
+    @Published var engineReady = false {
+        didSet {
+            // 待っている札を見ていた時だけ、「準備ができました」を少し見せてから試しの欄に替える（0.18.0）
+            guard engineReady, !oldValue, waitingShown else { return }
+            celebrating = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.4) { [weak self] in self?.celebrating = false }
+        }
+    }
+    /// 準備ができた直後の「準備ができました」を見せている間
+    @Published var celebrating = false
+    /// 「話してみる」の段で、待っている札を出したか
+    var waitingShown = false
     /// この案内を開いてから、音声入力のキーが押されたか
     @Published var keyPressed = false
     /// 試しに話した結果が入る欄
@@ -283,6 +294,11 @@ struct OnboardingView: View {
 
     // MARK: 話してみる（キーと試しを1段に）
 
+    /// 試しの欄の代わりに待っている札を出すか
+    private func warming(_ library: ModelLibrary) -> Bool {
+        library.downloading == ModelCatalog.japanese.id || (library.hasJapanese && !model.engineReady) || model.celebrating
+    }
+
     private var practice: some View {
         VStack(alignment: .leading, spacing: 12) {
             heading(
@@ -301,30 +317,28 @@ struct OnboardingView: View {
                 }
                 .frame(maxWidth: 270)
             }
-            TextEditor(text: $model.practiceText)
-                .font(.title3)
-                .frame(height: 100)
-                .padding(6)
-                .background(RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: .textBackgroundColor)))
-                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.secondary.opacity(0.3)))
-            if !(model.library?.hasJapanese ?? true) {
+            if let library = model.library, warming(library) {
+                // 取得中・読み込み中・準備ができた直後は、試しの欄の代わりに待っている札（0.18.0）
+                WarmUpCard(library: library, engineReady: model.engineReady)
+                    .frame(height: 112)
+                    .onAppear { model.waitingShown = true }
+                    .transition(.opacity)
+            } else {
+                TextEditor(text: $model.practiceText)
+                    .font(.title3)
+                    .frame(height: 100)
+                    .padding(6)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: .textBackgroundColor)))
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.secondary.opacity(0.3)))
+                    .transition(.opacity)
+            }
+            if !(model.library?.hasJapanese ?? true), model.library?.downloading != ModelCatalog.japanese.id {
                 HStack(spacing: 8) {
-                    if model.library?.downloading == ModelCatalog.japanese.id {
-                        ProgressView().controlSize(.small)
-                    } else {
-                        Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.orange)
-                    }
-                    Text(model.library?.downloading == ModelCatalog.japanese.id
-                        ? "音声認識のモデルを取得中です（\(Int((model.library?.progress ?? 0) * 100))%）。終わると試せます"
-                        : "音声認識のモデルがまだありません。「戻る」で「モデル」の段に戻って取得してください")
+                    Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.orange)
+                    Text("音声認識のモデルがまだありません。「戻る」で「モデル」の段に戻って取得してください")
                         .foregroundStyle(.secondary)
                 }
-            } else if !model.engineReady {
-                HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
-                    Text("認識のモデルを読み込んでいます…").foregroundStyle(.secondary)
-                }
-            } else if !model.practiceText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            } else if model.engineReady, !model.celebrating, !model.practiceText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 status(granted: true, waiting: "", done: "入りました。これで使えます")
             }
             if !access.accessibility || access.microphone != .authorized {

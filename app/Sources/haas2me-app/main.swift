@@ -201,6 +201,19 @@ if let index = arguments.firstIndex(of: "--onboardingcheck"), index + 1 < argume
     exit(ok ? 0 : 1)
 }
 
+if let index = arguments.firstIndex(of: "--warmupcheck"), index + 1 < arguments.count {
+    // 「話してみる」の段の待っている札（0.18.0）を、取得中・読み込み中・準備ができたの3つの形で画像にする:
+    // --warmupcheck out（out-download.png、out-loading.png、out-ready.png）
+    let app = NSApplication.shared
+    app.setActivationPolicy(.accessory)
+    KoeGlyph.register()
+    let home = FileManager.default.temporaryDirectory.appendingPathComponent("koesama-warmupcheck-\(UUID().uuidString)")
+    let library = ModelLibrary(places: Places(kind: .development, home: home, projectRoot: nil, engine: nil, bundledModels: nil))
+    let ok = WarmUpCard.snapshots(library: library, out: arguments[index + 1])
+    try? FileManager.default.removeItem(at: home)
+    exit(ok ? 0 : 1)
+}
+
 if let index = arguments.firstIndex(of: "--barcheck"), index + 1 < arguments.count {
     // 録音中の上の1行（0.10.0）と、送った後の印を画像にする: --barcheck out（out-listen.png、out-text.png、out-mark.png、out-mark-hover.png）
     _ = NSApplication.shared

@@ -1,6 +1,6 @@
 [project]
 name = "haas2me"
-version = "0.17.1"
+version = "0.18.0"
 description = "Haas-ja-v1.0 をMacでローカル実行し、自分用に育てる音声入力"
 requires-python = ">=3.12,<3.13"
 dependencies = [

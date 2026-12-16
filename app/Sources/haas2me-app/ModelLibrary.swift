@@ -274,6 +274,12 @@ final class ModelLibrary: ObservableObject {
         }
     }
 
+    /// 見た目の確認用（--warmupcheck）: 取得中の形にする
+    func previewDownloading(_ id: String?, progress: Double) {
+        downloading = id
+        self.progress = progress
+    }
+
     func cancel() {
         cancelled = true
         task?.cancel()
