@@ -278,17 +278,30 @@ final class SettingsModel: ObservableObject {
 
     /// 最初の起動のとき、1回だけ自動起動をオンにする（既定はオン）。
     /// 一度でも決まったら（ここで登録した、または利用者が切り替えた）、以後は勝手に戻さない。
+    /// 0.20.1: 初めての起動で既定のオンにならないことがあった（利用者:「自動起動はデフォルトでオンだろ」）。
+    /// ダウンロードのフォルダから開くと、macOS が別の場所に写して動かす（App Translocation）。その仮の場所を登録しても、
+    /// 終わると消える場所なので効かないのに「決まった」の印だけ付いて、二度と試さなかった。
+    /// → 仮の場所では登録しない。登録した後、本当にオン（.enabled か .requiresApproval）になった時だけ「決まった」にする
     static func enableLaunchAtLoginByDefault() {
         let key = "launchAtLoginDecided"
         guard canLaunchAtLogin, !UserDefaults.standard.bool(forKey: key) else { return }
-        if SMAppService.mainApp.status == .notRegistered {
+        if Bundle.main.bundlePath.contains("/AppTranslocation/") {
+            FileHandle.standardError.write(Data("ログイン時の自動起動: 仮の場所で動いているので、次の起動で登録します\n".utf8))
+            return
+        }
+        let service = SMAppService.mainApp
+        if service.status != .enabled && service.status != .requiresApproval {
             do {
-                try SMAppService.mainApp.register()
+                try service.register()
             } catch {
                 // 登録できなかったら、次の起動でもう一度試す
                 FileHandle.standardError.write(Data("ログイン時の自動起動を登録できません: \(error.localizedDescription)\n".utf8))
                 return
             }
+        }
+        guard service.status == .enabled || service.status == .requiresApproval else {
+            FileHandle.standardError.write(Data("ログイン時の自動起動: 登録の後もオンになっていません（状態 \(service.status.rawValue)）。次の起動でもう一度\n".utf8))
+            return
         }
         UserDefaults.standard.set(true, forKey: key)
     }

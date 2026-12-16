@@ -390,6 +390,12 @@ struct OnboardingView: View {
             Toggle("Mac にログインした時に、自動で起動する", isOn: Binding(
                 get: { settings.launchAtLogin }, set: { settings.setLaunchAtLogin($0) }))
                 .disabled(!SettingsModel.canLaunchAtLogin)
+                // 0.20.1: 設定の写しは起動の早い時（自動起動の登録の前）に作られていて、オンにした後も「オフ」に見えていた。
+                // この段を出す時に、もう一度登録を試し、Mac 本体に聞き直す
+                .onAppear {
+                    SettingsModel.enableLaunchAtLoginByDefault()
+                    settings.refreshLaunchAtLogin()
+                }
             note("名前や専門用語がうまく出ない時は、設定の「単語帳」に登録すると、聞き取りやすくなります。")
         }
     }
