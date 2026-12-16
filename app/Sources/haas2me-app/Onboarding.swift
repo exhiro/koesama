@@ -513,10 +513,15 @@ private struct ModelsStep: View {
             if library.isBusy {
                 // 0.18.2: 取得を待つ間も、「話してみる」の段と同じ札（満ちる「声」、光る帯、入れ替わるひとこと）
                 // 窓の高さに収まるよう、小さい形（字とモデルごとの行なし）。「やめる」も同じ行に
-                HStack(spacing: 10) {
-                    WarmUpCard(library: library, engineReady: model.engineReady, compact: true)
-                    Button("やめる") { library.cancel() }
-                }
+                // 「やめる」は控えめに（利用者:「止めるボタンは控えめでいい」）: 札の右下に、枠なしの小さな字で
+                WarmUpCard(library: library, engineReady: model.engineReady, compact: true)
+                    .overlay(alignment: .bottomTrailing) {
+                        Button("やめる") { library.cancel() }
+                            .buttonStyle(.plain)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .padding(.trailing, 14).padding(.bottom, 10)
+                    }
             } else if total > 0 {
                 HStack {
                     Spacer()

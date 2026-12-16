@@ -1018,12 +1018,17 @@ final class AccessState: ObservableObject {
     func relaunch() { Self.relaunchApp() }
 
     /// いまのアプリが終わるのを待ってから、同じアプリを開き直す（終わる前に開くと、前に出るだけで起動し直されない）。
+    /// 0.18.4: 終わった直後は、macOS がまだ「動いている」と覚えていて、`open` が新しく起動せずに居ない方を前に出そうとして
+    /// 失敗していた（ログに `_LSOpenURLsWithCompletionHandler() failed with error -600`）。少し待ってから `open -n`（必ず新しく起動）。
+    /// ダウンロードのフォルダから開いた時は、macOS が別の場所に写して動かすので（App Translocation）、その場所が消えていれば識別子で開く
     static func relaunchApp() {
         let task = Process()
         task.executableURL = URL(fileURLWithPath: "/bin/sh")
         task.arguments = [
-            "-c", "i=0; while kill -0 \"$1\" 2>/dev/null && [ $i -lt 100 ]; do sleep 0.1; i=$((i+1)); done; /usr/bin/open \"$0\"",
-            Bundle.main.bundlePath, "\(ProcessInfo.processInfo.processIdentifier)",
+            "-c",
+            "i=0; while kill -0 \"$1\" 2>/dev/null && [ $i -lt 100 ]; do sleep 0.1; i=$((i+1)); done; sleep 0.8; "
+                + "/usr/bin/open -n \"$0\" || /usr/bin/open -n -b \"$2\"",
+            Bundle.main.bundlePath, "\(ProcessInfo.processInfo.processIdentifier)", Bundle.main.bundleIdentifier ?? "com.exhiro.koesama",
         ]
         try? task.run()
         NSApp.terminate(nil)

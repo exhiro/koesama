@@ -9,7 +9,7 @@ import SwiftUI
 struct WarmUpCard: View {
     @ObservedObject var library: ModelLibrary
     let engineReady: Bool
-    /// 小さい形（モデルの段用）: 字と、モデルごとの割合の行を出さない（行ごとの割合はモデルの一覧に出ている）
+    /// 小さい形（モデルの段用）: 字を小さく、モデルごとの割合の行は出さない（行ごとの割合はモデルの一覧に出ている）
     var compact = false
     @StateObject private var state = WarmUpState()  // このビルド環境では @State が使えないため
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -53,7 +53,7 @@ struct WarmUpCard: View {
 
     var body: some View {
         HStack(spacing: 18) {
-            if !compact { glyph.frame(width: 62, height: 62) }
+            glyph.frame(width: compact ? 50 : 62, height: compact ? 50 : 62)
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(title)
