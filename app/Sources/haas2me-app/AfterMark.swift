@@ -9,7 +9,7 @@ final class AfterMark {
     /// 出す・出さないと、出す秒数（設定 › 録音中の小窓。0.12.4 から。最初は出す・3秒）
     static let showKey = "afterMarkShow"
     static let secondsKey = "afterMarkSeconds"
-    static var enabled: Bool { UserDefaults.standard.object(forKey: showKey) as? Bool ?? true }
+    static var enabled: Bool { UserDefaults.standard.object(forKey: showKey) as? Bool ?? false }  // 0.19.0 から既定はオフ（利用者:「デフォルトで非表示にして」）
     static var lifetime: TimeInterval {
         let value = UserDefaults.standard.double(forKey: secondsKey)
         return value > 0 ? value : 3
