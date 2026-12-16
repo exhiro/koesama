@@ -46,7 +46,8 @@ final class OnboardingModel: ObservableObject {
     @Published var engineReady = false {
         didSet {
             // 待っている札を見ていた時だけ、「準備ができました」を少し見せてから試しの欄に替える（0.18.0）
-            guard engineReady, !oldValue, waitingShown else { return }
+            // 整えのモデルを取得中なら、まだ祝わない（取得が終わってエンジンが読み直した時に祝う）
+            guard engineReady, !oldValue, waitingShown, library?.downloading == nil else { return }
             celebrating = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.4) { [weak self] in self?.celebrating = false }
         }
@@ -296,7 +297,8 @@ struct OnboardingView: View {
 
     /// 試しの欄の代わりに待っている札を出すか
     private func warming(_ library: ModelLibrary) -> Bool {
-        library.downloading == ModelCatalog.japanese.id || (library.hasJapanese && !model.engineReady) || model.celebrating
+        // 0.18.0: 整えのモデル（Gemma）の取得も待つ（整え無しで試すと、句読点も直しも無く、本来の動きと違って見えるため）
+        library.downloading != nil || (library.hasJapanese && !model.engineReady) || model.celebrating
     }
 
     private var practice: some View {
@@ -332,7 +334,7 @@ struct OnboardingView: View {
                     .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.secondary.opacity(0.3)))
                     .transition(.opacity)
             }
-            if !(model.library?.hasJapanese ?? true), model.library?.downloading != ModelCatalog.japanese.id {
+            if !(model.library?.hasJapanese ?? true), model.library?.downloading == nil {
                 HStack(spacing: 8) {
                     Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.orange)
                     Text("音声認識のモデルがまだありません。「戻る」で「モデル」の段に戻って取得してください")

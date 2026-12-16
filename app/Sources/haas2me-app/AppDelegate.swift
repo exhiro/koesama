@@ -120,6 +120,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 if library.hasJapanese { self.startEngine() }
                 return
             }
+            // 案内の「話してみる」の段では、整えのモデルを読み終えるまで待ちの札を出す（エンジンは読み終えると ready を返す）
+            if self.onboarding?.isVisible == true { self.onboarding?.model.engineReady = false }
             self.engine.sendLLM(tier: self.llmTier)  // 取得・削除したモデルを読み直す（無ければ整えずに動く）
         }
         library.onUninstall = { [weak self] in
