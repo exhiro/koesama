@@ -60,6 +60,14 @@ final class OnboardingModel: ObservableObject {
     @Published var keyPressed = false
     /// 試しに話した結果が入る欄
     @Published var practiceText = ""
+    /// 試しに読む文（0.20.0）: 「ほかの文」で入れ替える。人の名前は使わない。整え（句読点、同じ読みの言葉）が効くのが分かる文
+    static let samples = [
+        "今日はいい天気ですね。午後から駅前のカフェで、打ち合わせがあります。",
+        "来週の会議の資料を、金曜日までに送ってもらえますか。",
+        "明日は朝から雨らしいので、傘を忘れないようにしましょう。",
+        "週末は家族で公園に行って、お弁当を食べる予定です。",
+    ]
+    @Published var sampleIndex = 0
     @Published var pickedTier = SettingsModel.autoTier
 
     let settings: SettingsModel
@@ -291,8 +299,8 @@ struct OnboardingView: View {
             heading(
                 "試しに話してみましょう",
                 settings.holdMode
-                    ? "下の欄をクリックして、「\(model.keyTitle)」を押したまま「今日はいい天気ですね」と話し、離してください。"
-                    : "下の欄をクリックして、「\(model.keyTitle)」を1回押し、「今日はいい天気ですね」と話して、もう1回押してください。")
+                    ? "下の欄をクリックして、「\(model.keyTitle)」を押したまま下の文章を読み、離してください。"
+                    : "下の欄をクリックして、「\(model.keyTitle)」を1回押し、下の文章を読んで、もう1回押してください。")
             HStack(spacing: 16) {
                 Picker("キー", selection: $settings.dictateKey) {
                     ForEach(SettingsModel.keys, id: \.rawValue) { Text($0.title).tag($0.rawValue) }
@@ -318,6 +326,8 @@ struct OnboardingView: View {
                     .background(RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: .textBackgroundColor)))
                     .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.secondary.opacity(0.3)))
                     .transition(.opacity)
+                sampleCard
+                    .transition(.opacity)
             }
             if !(model.library?.hasJapanese ?? true), model.library?.isBusy == false {
                 HStack(spacing: 8) {
@@ -334,6 +344,38 @@ struct OnboardingView: View {
                 note("Fn（地球儀）キーを選ぶ時は、システム設定の「キーボード」で「🌐キーを押して」を「何もしない」に。キーはあとから設定の「キー操作」でも変えられます。")
             }
         }
+    }
+
+    /// 試しに読む文の札（0.20.0。利用者:「下半分の余白に、この文章を読んでみましょう、みたいな指示があると良い」）
+    private var sampleCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Label("この文章を読んでみましょう", systemImage: "text.quote")
+                    .font(.callout.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button {
+                    model.sampleIndex = (model.sampleIndex + 1) % OnboardingModel.samples.count
+                } label: {
+                    Label("ほかの文", systemImage: "arrow.triangle.2.circlepath")
+                }
+                .buttonStyle(.plain)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            }
+            Text(OnboardingModel.samples[model.sampleIndex])
+                .font(.title2.weight(.medium))
+                .fixedSize(horizontal: false, vertical: true)
+            if model.library?.hasAnyLLM ?? false {
+                Text("句読点は読まなくて大丈夫。整えのモデルが入れます")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color.accentColor.opacity(0.07)))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.accentColor.opacity(0.25)))
     }
 
     private var done: some View {
