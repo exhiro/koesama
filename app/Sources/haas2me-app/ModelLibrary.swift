@@ -130,6 +130,8 @@ final class ModelLibrary: ObservableObject {
     @Published var confirmUninstall = false
     /// モデルが増えた・減った時（取得・削除・手で置いた時。refresh で気づく。エンジンに読み直させる）
     var onChange: () -> Void = {}
+    /// 取得の途中に見つけた、まだ知らせていないモデルの増減
+    private var changePending = false
     var onUninstall: () -> Void = {}
 
     private var task: URLSessionDownloadTask?
@@ -181,7 +183,13 @@ final class ModelLibrary: ObservableObject {
                 self.freeSpace = free
                 // 手で置かれた（または手で消された）モデルがあれば、エンジンに読み直させる
                 let now = Set(ModelCatalog.all.filter { self.isInstalled($0) }.map(\.id))
-                if let before = self.installedIDs, before != now, self.downloading == nil { self.onChange() }
+                if let before = self.installedIDs, before != now { self.changePending = true }
+                // 取得の途中は知らせない（読み直しを1回にまとめる）。取得が終わるか止めた時に、たまった変化を知らせる。
+                // 前は、まとめての取得で音声認識の後にすぐ整えの取得が始まると変化を見落とし、整えを止めてもエンジンが起動しなかった
+                if self.changePending, self.downloading == nil {
+                    self.changePending = false
+                    self.onChange()
+                }
                 self.installedIDs = now
             }
         }

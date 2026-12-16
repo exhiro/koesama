@@ -141,12 +141,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         FileTranscriber.shared.places = places
         FileTranscriber.shared.tier = { [weak self] in self?.llmTier ?? "auto" }
         FileTranscriber.shared.log = { line in log(line) }
-        // メインの窓か設定の窓が開いている間だけ、Dock にアイコンを出す（0.9.0）
+        // メインの窓・設定の窓・初めての案内が開いている間だけ、Dock にアイコンを出す（0.9.0、案内は 0.17.1）
         NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: nil, queue: .main) { [weak self] _ in
             DispatchQueue.main.async { self?.updateDock() }
         }
         History.prune()
-        if let settingsModel = settings?.model { onboarding = OnboardingWindow(settings: settingsModel) }
+        if let settingsModel = settings?.model {
+            onboarding = OnboardingWindow(settings: settingsModel)
+            onboarding?.onShow = { [weak self] in self?.updateDock() }
+        }
         settings?.model.onDeleteRecordings = { [weak self] in
             self?.engine.sendDeleteRecordings()
             LogFile.clear()  // ログにも、保存オンの間の認識結果が書かれている
@@ -348,7 +351,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func updateDock() {
-        let open = (mainWindow?.isVisible ?? false) || (settings?.isVisible ?? false)
+        // メインの窓・設定の窓・初めての案内のどれかが開いている間は、Dock にアイコン（案内は 0.17.1 から）
+        let open = (mainWindow?.isVisible ?? false) || (settings?.isVisible ?? false) || (onboarding?.isVisible ?? false)
         NSApp.setActivationPolicy(open ? .regular : .accessory)
     }
 

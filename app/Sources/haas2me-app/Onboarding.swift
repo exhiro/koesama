@@ -565,9 +565,41 @@ final class OnboardingWindow: NSObject, NSWindowDelegate {
         model = OnboardingModel(settings: settings)
         super.init()
         model.onClose = { [weak self] in self?.window?.close() }
+        watchSystemSettings()
+    }
+
+    /// システム設定で許可して閉じると、Finder が前に出て案内の窓が後ろに隠れる
+    /// （KoeSama は Dock に出ないアプリなので、macOS が次に前に出す候補にならない）。
+    /// 案内が開いている間だけ、システム設定から離れてすぐ Finder が前に出た時に、案内の窓を前に戻す。
+    /// 自分で別のアプリ（Finder 以外）へ移った時は何もしない
+    private var leftSettingsAt: Date?
+    private var observers: [NSObjectProtocol] = []
+
+    private func watchSystemSettings() {
+        let center = NSWorkspace.shared.notificationCenter
+        let settingsIDs: Set<String> = ["com.apple.systempreferences", "com.apple.Settings"]
+        let left: (Notification) -> Void = { [weak self] note in
+            guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+                  let id = app.bundleIdentifier, settingsIDs.contains(id) else { return }
+            self?.leftSettingsAt = Date()
+        }
+        observers.append(center.addObserver(forName: NSWorkspace.didDeactivateApplicationNotification, object: nil, queue: .main, using: left))
+        observers.append(center.addObserver(forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main, using: left))
+        observers.append(center.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
+            guard let self, let window = self.window, window.isVisible,
+                  let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+                  app.bundleIdentifier == "com.apple.finder",
+                  let at = self.leftSettingsAt, Date().timeIntervalSince(at) < 1.5 else { return }
+            self.leftSettingsAt = nil
+            log("案内: システム設定から戻ったので、案内の窓を前に出す")
+            NSApp.activate(ignoringOtherApps: true)
+            window.makeKeyAndOrderFront(nil)
+        })
     }
 
     var isVisible: Bool { window?.isVisible == true }
+    /// 窓を出した後に呼ぶ（Dock にアイコンを出すため。閉じた時は AppDelegate が窓の閉じる知らせで戻す）
+    var onShow: () -> Void = {}
 
     func show() {
         if window == nil {
@@ -586,6 +618,8 @@ final class OnboardingWindow: NSObject, NSWindowDelegate {
             model.step = .welcome
         }
         model.keyPressed = false
+        window?.makeKeyAndOrderFront(nil)
+        onShow()
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
     }
