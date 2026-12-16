@@ -47,7 +47,7 @@ final class OnboardingModel: ObservableObject {
         didSet {
             // 待っている札を見ていた時だけ、「準備ができました」を少し見せてから試しの欄に替える（0.18.0）
             // 整えのモデルを取得中なら、まだ祝わない（取得が終わってエンジンが読み直した時に祝う）
-            guard engineReady, !oldValue, waitingShown, library?.downloading == nil else { return }
+            guard engineReady, !oldValue, waitingShown, library?.isBusy == false else { return }
             celebrating = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.4) { [weak self] in self?.celebrating = false }
         }
@@ -111,26 +111,11 @@ final class OnboardingModel: ObservableObject {
         library.download(spec)
     }
 
-    /// 音声認識の取得が終わったら、続けて整えのモデルも取る（「まとめて取得」）
-    @Published var thenLLM = false
-
-    /// まとめて取得: 音声認識が無ければそれから。整えのモデルは音声認識の後に続けて
+    /// まとめて取得: 音声認識と、選んだ整えのモデルを同時に取り始める（0.18.2。前は音声認識の後に続けて）
     func downloadAll() {
-        guard let library, library.downloading == nil else { return }
-        if !library.hasJapanese {
-            thenLLM = pickedSpec.map { !library.isInstalled($0) } ?? false
-            if thenLLM { settings.llmTier = pickedTier == SettingsModel.autoTier ? "auto" : pickedTier }
-            library.download(ModelCatalog.japanese)
-        } else {
-            download()
-        }
-    }
-
-    /// 取得が1つ終わった時に呼ぶ: 続きがあれば始める
-    func downloadFinished() {
-        guard thenLLM, let library, library.downloading == nil, library.hasJapanese else { return }
-        thenLLM = false
-        download()
+        guard let library, !library.isBusy else { return }
+        if !library.hasJapanese { library.download(ModelCatalog.japanese) }
+        if let spec = pickedSpec, !library.isInstalled(spec) { download() }
     }
 }
 
@@ -298,7 +283,7 @@ struct OnboardingView: View {
     /// 試しの欄の代わりに待っている札を出すか
     private func warming(_ library: ModelLibrary) -> Bool {
         // 0.18.0: 整えのモデル（Gemma）の取得も待つ（整え無しで試すと、句読点も直しも無く、本来の動きと違って見えるため）
-        library.downloading != nil || (library.hasJapanese && !model.engineReady) || model.celebrating
+        library.isBusy || (library.hasJapanese && !model.engineReady) || model.celebrating
     }
 
     private var practice: some View {
@@ -322,7 +307,7 @@ struct OnboardingView: View {
             if let library = model.library, warming(library) {
                 // 取得中・読み込み中・準備ができた直後は、試しの欄の代わりに待っている札（0.18.0）
                 WarmUpCard(library: library, engineReady: model.engineReady)
-                    .frame(height: 112)
+                    .frame(height: 128)
                     .onAppear { model.waitingShown = true }
                     .transition(.opacity)
             } else {
@@ -334,7 +319,7 @@ struct OnboardingView: View {
                     .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.secondary.opacity(0.3)))
                     .transition(.opacity)
             }
-            if !(model.library?.hasJapanese ?? true), model.library?.downloading == nil {
+            if !(model.library?.hasJapanese ?? true), model.library?.isBusy == false {
                 HStack(spacing: 8) {
                     Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.orange)
                     Text("音声認識のモデルがまだありません。「戻る」で「モデル」の段に戻って取得してください")
@@ -403,7 +388,7 @@ struct OnboardingView: View {
         case .permissions: return access.microphone == .authorized && access.accessibility
         case .models:
             guard let library = model.library else { return true }
-            return library.downloading != nil || (library.hasJapanese && library.hasAnyLLM)
+            return library.isBusy || (library.hasJapanese && library.hasAnyLLM)
         case .practice: return !model.practiceText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         }
     }
@@ -499,7 +484,7 @@ private struct ModelsStep: View {
                 }
             }
             // 音声認識（必須）
-            row(installed: library.hasJapanese, downloading: library.downloading == speech.id) {
+            row(installed: library.hasJapanese, progress: library.active[speech.id]) {
                 HStack(spacing: 6) {
                     Text("音声認識 Haas-ja").fontWeight(.medium)
                     tag("必須", .orange)
@@ -511,9 +496,9 @@ private struct ModelsStep: View {
             ForEach(specs) { spec in
                 let picked = model.pickedTier == spec.tier
                 Button {
-                    if library.downloading == nil && !model.thenLLM { model.pickedTier = spec.tier ?? model.pickedTier }
+                    if !library.isBusy { model.pickedTier = spec.tier ?? model.pickedTier }
                 } label: {
-                    row(installed: library.isInstalled(spec), downloading: library.downloading == spec.id, picked: picked) {
+                    row(installed: library.isInstalled(spec), progress: library.active[spec.id], picked: picked) {
                         HStack(spacing: 6) {
                             Image(systemName: picked ? "largecircle.fill.circle" : "circle")
                                 .foregroundStyle(picked ? Color.accentColor : .secondary)
@@ -525,13 +510,14 @@ private struct ModelsStep: View {
                 }
                 .buttonStyle(.plain)
             }
-            if library.downloading != nil {
+            if library.isBusy {
+                // 0.18.2: 取得を待つ間も、「話してみる」の段と同じ札（満ちる「声」、光る帯、入れ替わるひとこと）
+                WarmUpCard(library: library, engineReady: model.engineReady)
+                    .frame(height: 128)
                 HStack(spacing: 10) {
-                    ProgressView(value: library.progress).frame(maxWidth: 260)
-                    Text("\(Int(library.progress * 100))%\(model.thenLLM ? "（続けて整えのモデル）" : "")　「次へ」で進んでも取得は続きます")
-                        .font(.footnote).foregroundStyle(.secondary)
+                    Text("「次へ」で進んでも取得は続きます").font(.footnote).foregroundStyle(.secondary)
                     Spacer()
-                    Button("やめる") { model.thenLLM = false; library.cancel() }
+                    Button("やめる") { library.cancel() }
                 }
             } else if total > 0 {
                 HStack {
@@ -547,7 +533,6 @@ private struct ModelsStep: View {
             Text("この Mac のメモリは \(ModelCatalog.memoryGB)GB。ネットにつながらない Mac では、モデルを手で置けます（使い方の「モデルを手で置く」）。")
                 .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
-        .onChange(of: library.downloading) { _ in model.downloadFinished() }
     }
 
     private func tag(_ text: String, _ color: Color) -> some View {
@@ -556,14 +541,18 @@ private struct ModelsStep: View {
             .background(Capsule().fill(color))
     }
 
-    private func row<Label: View>(installed: Bool, downloading: Bool, picked: Bool = false, @ViewBuilder label: () -> Label) -> some View {
+    private func row<Label: View>(installed: Bool, progress: Double?, picked: Bool = false, @ViewBuilder label: () -> Label) -> some View {
         HStack(alignment: .center, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) { label() }
             Spacer()
             if installed {
                 SwiftUI.Label("取得済み", systemImage: "checkmark.circle.fill").font(.footnote).foregroundStyle(.green)
-            } else if downloading {
-                ProgressView().controlSize(.small)
+            } else if let progress {
+                // 0.18.2: 同時に取得するので、行ごとに割合を出す
+                HStack(spacing: 6) {
+                    ProgressView(value: progress).frame(width: 70)
+                    Text("\(Int(progress * 100))%").font(.footnote).monospacedDigit().foregroundStyle(.secondary)
+                }
             }
         }
         .padding(.horizontal, 10).padding(.vertical, 7)

@@ -14,27 +14,38 @@ struct WarmUpCard: View {
 
     enum Phase { case download, loading, ready }
 
-    /// 取得中のモデル（音声認識か、整えの Gemma）
-    private var spec: ModelSpec? { ModelCatalog.all.first { $0.id == library.downloading } }
-    private var isLLM: Bool { spec?.tier != nil }
+    /// 一続きの取得のモデル（音声認識を先に）。0.18.2 から、音声認識と Gemma を同時に取得する
+    private var specs: [ModelSpec] {
+        ModelCatalog.all.filter { library.batch[$0.id] != nil }.sorted { a, _ in a.id == ModelCatalog.japanese.id }
+    }
+    /// 音声認識が済んで、Gemma だけ残っている
+    private var isLLM: Bool { library.active[ModelCatalog.japanese.id] == nil }
 
     private var phase: Phase {
-        if spec != nil { return .download }
+        if library.isBusy { return .download }
         if !engineReady { return .loading }
         return .ready
     }
 
+    // 待っている間に入れ替わるひとこと（4.5秒ごと）。プライバシーの約束も混ぜる（利用者:「あなたの声は、あなただけの物、みたいな説明表示に追加して」）
     static let llmMessages = [
         "整えのモデルを取得しています",
+        "あなたの声は、インターネットに出ません",
         "句読点と言い回しを整える係を呼んでいます",
+        "同じ読みの言葉、日本語には多いですよね",
+        "あなたの声は、あなただけのもの",
         "もうちょっとお待ちください",
-        "これも、この Mac の中だけで動きます",
+        "整えも、この Mac の中だけで動きます",
     ]
     static let messages = [
         "もうちょっとお待ちください",
+        "あなたの声は、インターネットに出ません",
         "日本語の耳を用意しています",
+        "日本語って、ちょっと難しいよね",
+        "だから、日本語のためだけに作りました",
+        "あなたの声は、あなただけのもの",
         "取るのは最初の1回だけです",
-        "このモデルは、この Mac の中だけで動きます",
+        "録音も文字も、この Mac の外に送りません",
         "終わったら、キーを押して話してみてください",
     ]
 
@@ -56,6 +67,22 @@ struct WarmUpCard: View {
                     }
                 }
                 bar.frame(height: 10)
+                if phase == .download {
+                    // モデルごとの割合（同時に取得しているので、両方を並べる）
+                    HStack(spacing: 12) {
+                        ForEach(specs, id: \.id) { spec in
+                            let value = library.batch[spec.id] ?? 0
+                            HStack(spacing: 4) {
+                                Image(systemName: value >= 1 ? "checkmark.circle.fill" : "arrow.down.circle")
+                                    .foregroundStyle(value >= 1 ? Self.deep : Color.secondary)
+                                Text("\(spec.tier == nil ? "音声認識" : spec.name) \(Int(value * 100))%")
+                            }
+                        }
+                    }
+                    .font(.caption.weight(.medium))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                }
                 Text(detail)
                     .font(.caption)
                     .monospacedDigit()
@@ -64,17 +91,13 @@ struct WarmUpCard: View {
             }
         }
         .padding(16)
-        .frame(minHeight: 112)
+        .frame(minHeight: 128)
         .background(RoundedRectangle(cornerRadius: 14).fill(Self.deep.opacity(0.09)))
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(Self.deep.opacity(0.3)))
-        .onAppear { state.start(progress: library.progress) }
+        .onAppear { state.start(progress: library.batchProgress) }
         .onDisappear { state.stop() }
-        .onChange(of: library.progress) { _, new in
-            state.track(new, size: spec?.size ?? 1, animate: !reduceMotion)
-        }
-        .onChange(of: library.downloading) { _, _ in
-            // 音声認識の取得が終わり、整えの取得が始まった: 0% から数え直す
-            state.start(progress: library.progress)
+        .onChange(of: library.batch) { _, _ in
+            state.track(library.batchProgress, size: library.batchSize, animate: !reduceMotion)
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: title)
         .accessibilityElement(children: .combine)
@@ -93,8 +116,8 @@ struct WarmUpCard: View {
     private var detail: String {
         switch phase {
         case .download:
-            let size = spec?.size ?? 1
-            var parts = [spec?.name ?? "", "\(ModelLibrary.text(Int64(Double(size) * state.shown))) / \(ModelLibrary.text(size))"]
+            let size = max(library.batchSize, 1)
+            var parts = ["\(ModelLibrary.text(Int64(Double(size) * state.shown))) / \(ModelLibrary.text(size))"]
             if let speed = state.bytesPerSecond, speed > 0 {
                 parts.append("\(ModelLibrary.text(Int64(speed)))/秒")
                 let left = Double(size) * (1 - state.shown) / speed
@@ -225,10 +248,13 @@ extension WarmUpCard {
     /// 見た目の確認用（--warmupcheck）: 3つの形を、画面に出さずに描いて画像にする
     static func snapshots(library: ModelLibrary, out: String) -> Bool {
         var ok = true
-        let llm = ModelCatalog.downloadable.first { $0.tier != nil }?.id
-        for (name, id, ready) in [("download", ModelCatalog.japanese.id, false), ("llm", llm, false), ("loading", nil, false), ("ready", nil, true)] {
-            library.previewDownloading(id, progress: 0.62)
-            let host = NSHostingController(rootView: WarmUpCard(library: library, engineReady: ready).frame(width: 560, height: 112).padding(20).background(Color(white: 0.97)).environment(\.colorScheme, .light))
+        let llm = ModelCatalog.downloadable.first { $0.tier != nil }?.id ?? ""
+        let both: [String] = [ModelCatalog.japanese.id, llm]
+        let cases: [(String, [String], [Double], Bool)] = [
+            ("download", both, [0.62, 0.31], false), ("llm", both, [1, 0.55], false), ("loading", [], [], false), ("ready", [], [], true)]
+        for (name, ids, values, ready) in cases {
+            library.previewDownloading(ids, progress: values)
+            let host = NSHostingController(rootView: WarmUpCard(library: library, engineReady: ready).frame(width: 560, height: 128).padding(20).background(Color(white: 0.97)).environment(\.colorScheme, .light))
             let window = NSWindow(contentViewController: host)
             window.setFrameOrigin(NSPoint(x: -10000, y: -10000))
             window.orderFrontRegardless()

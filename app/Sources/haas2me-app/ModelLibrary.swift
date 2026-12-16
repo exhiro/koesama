@@ -118,9 +118,25 @@ enum ModelCatalog {
 
 final class ModelLibrary: ObservableObject {
     let places: Places
-    /// 取得中のモデルと、進み具合（0〜1）
-    @Published private(set) var downloading: String?
-    @Published private(set) var progress = 0.0
+    /// 取得中のモデルと、その進み具合（0〜1）。0.18.2 から、いくつでも同時に取得できる
+    @Published private(set) var active: [String: Double] = [:]
+    /// 今の一続きの取得で始めたモデルと進み具合（済んだものは 1）。全体の割合を出すため。全部済んでから次に始めた時に空にする
+    @Published private(set) var batch: [String: Double] = [:]
+    /// 取得中のモデル（1つだけ見せる所向け。音声認識を先に）
+    var downloading: String? { active[ModelCatalog.japanese.id] != nil ? ModelCatalog.japanese.id : active.keys.sorted().first }
+    /// downloading の進み具合
+    var progress: Double { downloading.flatMap { active[$0] } ?? 0 }
+    var isBusy: Bool { !active.isEmpty }
+    func isDownloading(_ id: String) -> Bool { active[id] != nil }
+    func progress(of id: String) -> Double { active[id] ?? 0 }
+    /// 一続きの取得の、全体の大きさと進み具合（大きさで重みづけ）
+    var batchSize: Int64 { batch.keys.reduce(Int64(0)) { sum, id in sum + (ModelCatalog.all.first { m in m.id == id }?.size ?? 0) } }
+    var batchProgress: Double {
+        let total = Double(max(batchSize, 1))
+        return batch.reduce(0.0) { sum, item in
+            sum + item.value * Double(ModelCatalog.all.first { $0.id == item.key }?.size ?? 0)
+        } / total
+    }
     @Published var message = ""
     @Published private(set) var usage: [String: Int64] = [:]
     @Published private(set) var dataUsage: Int64 = 0
@@ -130,14 +146,13 @@ final class ModelLibrary: ObservableObject {
     @Published var confirmUninstall = false
     /// モデルが増えた・減った時（取得・削除・手で置いた時。refresh で気づく。エンジンに読み直させる）
     var onChange: () -> Void = {}
-    /// 取得の途中に見つけた、まだ知らせていないモデルの増減
-    private var changePending = false
     var onUninstall: () -> Void = {}
 
-    private var task: URLSessionDownloadTask?
+    private var tasks: [String: URLSessionDownloadTask] = [:]
+    private var cancelledIDs: Set<String> = []
+    private let lock = NSLock()
     /// 前に数えた時に、そろっていたモデル（手で置かれたモデルに気づくため）
     private var installedIDs: Set<String>?
-    private var cancelled = false
 
     init(places: Places) {
         self.places = places
@@ -183,13 +198,9 @@ final class ModelLibrary: ObservableObject {
                 self.freeSpace = free
                 // 手で置かれた（または手で消された）モデルがあれば、エンジンに読み直させる
                 let now = Set(ModelCatalog.all.filter { self.isInstalled($0) }.map(\.id))
-                if let before = self.installedIDs, before != now { self.changePending = true }
-                // 取得の途中は知らせない（読み直しを1回にまとめる）。取得が終わるか止めた時に、たまった変化を知らせる。
-                // 前は、まとめての取得で音声認識の後にすぐ整えの取得が始まると変化を見落とし、整えを止めてもエンジンが起動しなかった
-                if self.changePending, self.downloading == nil {
-                    self.changePending = false
-                    self.onChange()
-                }
+                // モデルが増えた・減ったら知らせる（取得したモデルは、そろってから置き場へ移すので、途中で数えても増えない）。
+                // 0.18.2 から同時に取得するので、取得の途中でも知らせる（音声認識が先に済めば、整えの取得中にエンジンを起動する）
+                if let before = self.installedIDs, before != now { self.onChange() }
                 self.installedIDs = now
             }
         }
@@ -211,17 +222,19 @@ final class ModelLibrary: ObservableObject {
     // MARK: 取得
 
     func download(_ spec: ModelSpec) {
-        guard downloading == nil, let repo = spec.repo, let revision = spec.revision else { return }
-        // 空きが足りなければ始めない（途中で一杯にならないよう、1GB の余裕を見る）
-        let need = spec.size + 1_000_000_000
+        guard active[spec.id] == nil, let repo = spec.repo, let revision = spec.revision else { return }
+        // 空きが足りなければ始めない（同時に取得中の分と、途中で一杯にならないよう 1GB の余裕を見る）
+        let others = active.keys.reduce(Int64(0)) { sum, id in sum + (ModelCatalog.all.first { m in m.id == id }?.size ?? 0) }
+        let need = spec.size + others + 1_000_000_000
         refreshFreeSpaceNow()
         if freeSpace > 0 && freeSpace < need {
             message = "空き容量が足りません（\(Self.text(spec.size)) 要ります。空きは \(Self.text(freeSpace))）"
             return
         }
-        downloading = spec.id
-        progress = 0
-        cancelled = false
+        if active.isEmpty { batch = [:] }
+        active[spec.id] = 0
+        batch[spec.id] = 0
+        lock.lock(); cancelledIDs.remove(spec.id); lock.unlock()
         message = ""
         let partial = places.models.appendingPathComponent(".partial", isDirectory: true).appendingPathComponent(spec.id, isDirectory: true)
         let target = folder(spec)
@@ -237,9 +250,9 @@ final class ModelLibrary: ObservableObject {
                     if (try? Self.sha256(of: destination)) != file.sha256 {
                         try? FileManager.default.removeItem(at: destination)
                         let url = URL(string: "https://huggingface.co/\(repo)/resolve/\(revision)/\(file.path)")!
-                        let downloaded = try await self.fetch(url) { written in
+                        let downloaded = try await self.fetch(url, id: spec.id) { written in
                             let fraction = Double(done + written) / Double(max(spec.size, 1))
-                            DispatchQueue.main.async { self.progress = fraction }
+                            DispatchQueue.main.async { self.setProgress(spec.id, fraction) }
                         }
                         guard try Self.sha256(of: downloaded) == file.sha256 else {
                             try? FileManager.default.removeItem(at: downloaded)
@@ -249,24 +262,31 @@ final class ModelLibrary: ObservableObject {
                     }
                     done += file.size
                     let fraction = Double(done) / Double(max(spec.size, 1))
-                    DispatchQueue.main.async { self.progress = fraction }
+                    DispatchQueue.main.async { self.setProgress(spec.id, fraction) }
                 }
                 // そろってから、置き場へ移す（途中で止めても、半端なモデルを読まない）
                 try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try? FileManager.default.removeItem(at: target)
                 try FileManager.default.moveItem(at: partial, to: target)
-                try? FileManager.default.removeItem(at: self.places.models.appendingPathComponent(".partial"))
+                // 途中の置き場は、空になった時だけ消す（同時に取得中のモデルの途中の分があるため）
+                let partials = self.places.models.appendingPathComponent(".partial")
+                if (try? FileManager.default.contentsOfDirectory(atPath: partials.path))?.isEmpty == true {
+                    try? FileManager.default.removeItem(at: partials)
+                }
                 DispatchQueue.main.async {
-                    self.downloading = nil
+                    self.active[spec.id] = nil
+                    self.batch[spec.id] = 1
                     self.message = "\(spec.name) を取得しました"
                     self.refresh()  // 数え直しで、増えたモデルに気づいてエンジンに読み直させる
                 }
             } catch {
-                let text = self.cancelled
+                self.lock.lock(); let wasCancelled = self.cancelledIDs.contains(spec.id); self.lock.unlock()
+                let text = wasCancelled
                     ? "取得をやめました（途中までの分は、次に取得する時に使います）"
                     : "取得できません: \(Self.describe(error))。ネットにつながらない時は、別の機器で取って手で置けます（使い方の「モデルを手で置く」）"
                 DispatchQueue.main.async {
-                    self.downloading = nil
+                    self.active[spec.id] = nil
+                    self.batch[spec.id] = nil
                     self.message = text
                     self.refresh()
                 }
@@ -275,14 +295,24 @@ final class ModelLibrary: ObservableObject {
     }
 
     /// 見た目の確認用（--warmupcheck）: 取得中の形にする
-    func previewDownloading(_ id: String?, progress: Double) {
-        downloading = id
-        self.progress = progress
+    func previewDownloading(_ ids: [String], progress: [Double]) {
+        active = Dictionary(uniqueKeysWithValues: zip(ids, progress).filter { $0.1 < 1 })
+        batch = Dictionary(uniqueKeysWithValues: zip(ids, progress).map { ($0.0, $0.1) })
     }
 
+    private func setProgress(_ id: String, _ value: Double) {
+        guard active[id] != nil else { return }
+        active[id] = value
+        batch[id] = value
+    }
+
+    /// 取得中のものを全部やめる
     func cancel() {
-        cancelled = true
-        task?.cancel()
+        lock.lock()
+        cancelledIDs.formUnion(active.keys)
+        let running = Array(tasks.values)
+        lock.unlock()
+        running.forEach { $0.cancel() }
     }
 
     /// 途中までの分を消す
@@ -292,7 +322,7 @@ final class ModelLibrary: ObservableObject {
     }
 
     func delete(_ spec: ModelSpec) {
-        guard spec.repo != nil, spec.id != ModelCatalog.japanese.id, downloading != spec.id else { return }
+        guard spec.repo != nil, spec.id != ModelCatalog.japanese.id, active[spec.id] == nil else { return }
         try? FileManager.default.removeItem(at: folder(spec))
         message = "\(spec.name) を消しました"
         refresh()  // 数え直しで、減ったモデルに気づいてエンジンに読み直させる
@@ -327,13 +357,16 @@ final class ModelLibrary: ObservableObject {
     }
 
     /// 1つのファイルを取る。written には、そのファイルで受け取った量を渡す
-    private func fetch(_ url: URL, written: @escaping (Int64) -> Void) async throws -> URL {
+    private func fetch(_ url: URL, id: String, written: @escaping (Int64) -> Void) async throws -> URL {
         try await withCheckedThrowingContinuation { continuation in
             let delegate = DownloadDelegate(written: written) { result in continuation.resume(with: result) }
             // 取得には、クッキーやキャッシュを残さない設定を使う
             let session = URLSession(configuration: .ephemeral, delegate: delegate, delegateQueue: nil)
             let task = session.downloadTask(with: url)
-            self.task = task
+            lock.lock()
+            tasks[id] = task
+            let cancelled = cancelledIDs.contains(id)
+            lock.unlock()
             if cancelled { task.cancel() }
             task.resume()
             session.finishTasksAndInvalidate()
@@ -435,7 +468,7 @@ struct LibraryTab: View {
                         finishGuide()
                     }
                     .buttonStyle(.borderedProminent)
-                    .disabled(library.downloading != nil)
+                    .disabled(library.isBusy)
                     Button("あとで") { finishGuide() }
                 }
             }
@@ -459,14 +492,14 @@ struct LibraryTab: View {
             HStack {
                 Button("Finder で開く") { NSWorkspace.shared.activateFileViewerSelecting([library.places.home]) }
                 if FileManager.default.fileExists(atPath: library.places.models.appendingPathComponent(".partial").path),
-                    library.downloading == nil
+                    !library.isBusy
                 {
                     Button("途中まで取得した分を消す") { library.discardPartial() }
                 }
             }
             HStack {
                 Button("KoeSama を Mac から取り除く…", role: .destructive) { library.confirmUninstall = true }
-                    .disabled(library.places.kind != .bundled || library.downloading != nil)
+                    .disabled(library.places.kind != .bundled || library.isBusy)
             }
         } header: {
             Text("この Mac に置いているもの")
@@ -479,7 +512,7 @@ struct LibraryTab: View {
 
     private func row(_ spec: ModelSpec) -> some View {
         let installed = library.isInstalled(spec)
-        let busy = library.downloading == spec.id
+        let busy = library.isDownloading(spec.id)
         return VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -510,12 +543,12 @@ struct LibraryTab: View {
                     }
                 } else {
                     Text(ModelLibrary.text(spec.size)).font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
-                    Button("取得") { library.download(spec) }.disabled(library.downloading != nil)
+                    Button("取得") { library.download(spec) }.disabled(library.isDownloading(spec.id))
                 }
             }
             if busy {
-                ProgressView(value: library.progress) {
-                    Text("取得中 \(Int(library.progress * 100))%").font(.caption).foregroundStyle(.secondary)
+                ProgressView(value: library.progress(of: spec.id)) {
+                    Text("取得中 \(Int(library.progress(of: spec.id) * 100))%").font(.caption).foregroundStyle(.secondary)
                 }
             }
         }
