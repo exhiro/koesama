@@ -1,11 +1,11 @@
-// kotodama-engine serve: アプリ本体の子プロセスとして動く（Python の `haas2me serve` と同じ引数）
+// koesama-engine serve: アプリ本体の子プロセスとして動く（Python の `haas2me serve` と同じ引数）
 import Foundation
-import KotodamaEngine
+import KoeSamaEngine
 import MLX
 
 struct ServeArguments {
     var model = modelPath("Haas-ja-v1.0-mlx")
-    var vocab: URL? = kotodamaHome.appendingPathComponent("vocab.txt")
+    var vocab: URL? = koesamaHome.appendingPathComponent("vocab.txt")
     var words: [String] = []
     var alpha = 2.0
     var noSave = false
@@ -13,8 +13,8 @@ struct ServeArguments {
     var tier = "auto"
     var noLLM = false
     var style = "punct"
-    var commands = kotodamaHome.appendingPathComponent("commands.txt")
-    var models = kotodamaHome.appendingPathComponent("models.txt")
+    var commands = koesamaHome.appendingPathComponent("commands.txt")
+    var models = koesamaHome.appendingPathComponent("models.txt")
     var dictionary: URL?
     var metallib: URL?
     var resources: URL?
@@ -65,7 +65,7 @@ struct ServeArguments {
 
 struct ArgumentError: Error, CustomStringConvertible { let message: String; var description: String { message } }
 
-/// 同梱の部品の置き場（mlx.metallib と読みの辞書）を探す: 引数 → 環境変数 → 部品のフォルダ（--resources、KOTODAMA_ENGINE_RESOURCES、実行ファイルの隣）
+/// 同梱の部品の置き場（mlx.metallib と読みの辞書）を探す: 引数 → 環境変数 → 部品のフォルダ（--resources、KOESAMA_ENGINE_RESOURCES、実行ファイルの隣）
 /// 部品のフォルダには、そのまま置くか、metallib/macos<版>/mlx.metallib・sudachidict/system.dic の形で置く
 func findResource(_ given: URL?, env: String, names: [String], folders: [URL]) -> URL? {
     if let given { return given }
@@ -89,12 +89,12 @@ func metallibNames() -> [String] {
 func resourceFolders(_ given: URL?) -> [URL] {
     var folders: [URL] = []
     if let given { folders.append(given) }
-    if let v = ProcessInfo.processInfo.environment["KOTODAMA_ENGINE_RESOURCES"], !v.isEmpty { folders.append(URL(fileURLWithPath: v)) }
+    if let v = ProcessInfo.processInfo.environment["KOESAMA_ENGINE_RESOURCES"], !v.isEmpty { folders.append(URL(fileURLWithPath: v)) }
     folders.append(URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath().deletingLastPathComponent())
     return folders
 }
 
-func say(_ message: String) { FileHandle.standardError.write(Data("kotodama: \(message)\n".utf8)) }
+func say(_ message: String) { FileHandle.standardError.write(Data("koesama: \(message)\n".utf8)) }
 
 func serve(_ args: ArraySlice<String>) throws -> Int32 {
     let options = try ServeArguments(args)
@@ -110,7 +110,7 @@ func serve(_ args: ArraySlice<String>) throws -> Int32 {
     }
 
     let folders = resourceFolders(options.resources)
-    guard let metallib = findResource(options.metallib, env: "KOTODAMA_METALLIB", names: metallibNames(), folders: folders) else {
+    guard let metallib = findResource(options.metallib, env: "KOESAMA_METALLIB", names: metallibNames(), folders: folders) else {
         say("mlx.metallib がありません")
         return 1
     }
@@ -121,7 +121,7 @@ func serve(_ args: ArraySlice<String>) throws -> Int32 {
     }
     // 読み（Sudachi）。辞書が無ければ、読みを使う直しをせずに動く（Python 版で SudachiPy が無いときと同じ）
     var sudachi: Sudachi?
-    if let dic = findResource(options.dictionary, env: "KOTODAMA_SUDACHI_DICT", names: ["system.dic", "sudachidict/system.dic"], folders: folders) {
+    if let dic = findResource(options.dictionary, env: "KOESAMA_SUDACHI_DICT", names: ["system.dic", "sudachidict/system.dic"], folders: folders) {
         sudachi = Sudachi(dictionary: dic)
     }
     if sudachi == nil { say("読みの辞書（system.dic）がありません（読みを使う直しをしません）") }
@@ -158,17 +158,17 @@ func serve(_ args: ArraySlice<String>) throws -> Int32 {
     serverOptions.wallClock = !options.simulatedClock
     serverOptions.commandsPath = options.commands
     serverOptions.modelsPath = options.models
-    serverOptions.dataDir = options.noSave ? nil : kotodamaHome.appendingPathComponent("data")
+    serverOptions.dataDir = options.noSave ? nil : koesamaHome.appendingPathComponent("data")
     serverOptions.englishModel = modelPath("parakeet-tdt-0.6b-v2-mlx")
     if !options.noLLM { serverOptions.llmLoader = { tier in loadLLM(LLMTier.model(for: tier)) } }
     let server = Server(
         engine: engine, readings: readings, polisher: polisher,
-        screen: ScreenWords(path: kotodamaHome.appendingPathComponent("screen_words.txt"), readings: readings),
-        estimator: Estimator(sessions: kotodamaHome.appendingPathComponent("data/sessions.jsonl")),
+        screen: ScreenWords(path: koesamaHome.appendingPathComponent("screen_words.txt"), readings: readings),
+        estimator: Estimator(sessions: koesamaHome.appendingPathComponent("data/sessions.jsonl")),
         options: serverOptions, out: write)
     if special && !options.noLLM { server.useTier(options.tier) }
     // 声かどうかの判定（Silero VAD、0.12.9）。無ければ、今までどおり音の大きさだけで見る
-    if let weights = findResource(nil, env: "KOTODAMA_SILERO_VAD", names: ["silero_vad_16k.bin", "silero/silero_vad_16k.bin"], folders: folders) {
+    if let weights = findResource(nil, env: "KOESAMA_SILERO_VAD", names: ["silero_vad_16k.bin", "silero/silero_vad_16k.bin"], folders: folders) {
         do { server.voice = try VoiceDetector(weights: weights) } catch { say("\(error)") }
     } else {
         say("silero_vad_16k.bin がありません（声かどうかの判定をしません）")

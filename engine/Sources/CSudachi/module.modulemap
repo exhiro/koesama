@@ -1,5 +1,5 @@
 module CSudachi {
     header "kd_sudachi.h"
-    link "kotodama_sudachi"
+    link "koesama_sudachi"
     export *
 }

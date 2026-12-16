@@ -9,13 +9,13 @@
 | 中身 | メニューバー、設定、キー、マイク、文字の入力、画面の読み取り | 音声認識、単語帳、整え、指示、画面の語、記録 |
 | 言語 | Swift（AppKit、SwiftUI） | Swift（MLX）、C/C++（pocketfft）、Rust（Sudachi） |
 | 場所 | `app/Sources/haas2me-app/` | `engine/Sources/` |
-| 実行ファイル | `haas2me-app` | `kotodama-engine serve` |
+| 実行ファイル | `haas2me-app` | `koesama-engine serve` |
 
 - アプリがエンジンを子プロセスとして起動（`EngineProcess.swift`）
 - やりとりは標準入出力。1行に JSON 1つ。ネットのポートの開放なし
 - エンジンの標準出力は JSON 専用。部品のログは標準エラーへ（アプリのログに記録）
 - エンジンの起動は、日本語の音声認識モデルがそろってから。そろうまではアプリのみ動作
-- ファイルの文字起こし（0.12.0 から）は、もう1つのエンジン `kotodama-engine transcribe-file <wav> <結果.json> --progress --tier <段>` を、その間だけ起動（`FileTranscribe.swift`）
+- ファイルの文字起こし（0.12.0 から）は、もう1つのエンジン `koesama-engine transcribe-file <wav> <結果.json> --progress --tier <段>` を、その間だけ起動（`FileTranscribe.swift`）
   - 標準出力に進み具合を1行の JSON（`{"type":"progress","stage","done","total","latest","polish"}`、最後に `{"type":"done"}`）。結果は JSON のファイル、途中までの文章は `<結果>.partial.txt`
   - 音声入力の間は SIGSTOP、録音の2秒後に SIGCONT。止める時は終了（SIGTERM）
   - 起動の形と環境は `serve` と同じ（`EngineProcess.configure`）
@@ -24,12 +24,12 @@
 
 | 形 | エンジン | 環境 |
 |---|---|---|
-| 配る形（`make-dist.sh`） | `.app/Contents/Resources/engine/kotodama-engine serve --tier <段>` | PATH、LANG、HOME、USER、LOGNAME、TMPDIR、`KOTODAMA_HOME` のみを渡す |
-| 開発の形（`make-app.sh`） | `<root>/engine/.build/release/kotodama-engine serve --resources <root>/engine/.deps` | 全部受け継ぎ、`KOTODAMA_HOME` を追加 |
+| 配る形（`make-dist.sh`） | `.app/Contents/Resources/engine/koesama-engine serve --tier <段>` | PATH、LANG、HOME、USER、LOGNAME、TMPDIR、`KOESAMA_HOME` のみを渡す |
+| 開発の形（`make-app.sh`） | `<root>/engine/.build/release/koesama-engine serve --resources <root>/engine/.deps` | 全部受け継ぎ、`KOESAMA_HOME` を追加 |
 
 - 開発の形の root は、`HAAS2ME_ROOT` → Info.plist の `Haas2meRoot` → 実行ファイルと今のフォルダから上へ8階層、の順に探索
-- データの置き場（`KOTODAMA_HOME`）: 配る形は `~/Library/Application Support/Kotodama`、開発の形はプロジェクトのフォルダ
-- 識別子: 配る形は `com.exhiro.kotodama`、開発の形は `haas2me-app`。別のアプリ扱い
+- データの置き場（`KOESAMA_HOME`）: 配る形は `~/Library/Application Support/KoeSama`、開発の形はプロジェクトのフォルダ
+- 識別子: 配る形は `com.exhiro.koesama`、開発の形は `haas2me-app`。別のアプリ扱い
 - **2つの同時起動は禁止**（録音と入力が二重になるため）
 
 ## アプリ → エンジン

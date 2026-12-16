@@ -1,5 +1,5 @@
 """Python のエンジンの日本語の認識（語彙の後押しつき）と、トークナイザ・長い音声の分け方の答えを作る。
-Swift の `kotodama-engine parity-asr <置き場> <モデル>` が同じ答えになるかを比べる。
+Swift の `koesama-engine parity-asr <置き場> <モデル>` が同じ答えになるかを比べる。
 
   .venv/bin/python -I engine/parity/asr_cases.py <置き場> [本数]
 
@@ -21,7 +21,7 @@ out = Path(sys.argv[1]); out.mkdir(parents=True, exist_ok=True)
 count = int(sys.argv[2]) if len(sys.argv) > 2 else 150
 rows = [json.loads(l) for l in (root / "data/sessions.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()]
 # 語彙: 利用者の単語帳と、録音によく出る言葉（後押しが効く所を作る）
-extra = ["Claude=クロード", "Swift=スイフト", "Kotodama=コトダマ,ことだま", "GitHub=ギットハブ", "LLM", "Gemma=ジェマ", "OpenAI=オープンエーアイ", "音声入力", "整え", "誤変換"]
+extra = ["Claude=クロード", "Swift=スイフト", "KoeSama=コトダマ,ことだま", "GitHub=ギットハブ", "LLM", "Gemma=ジェマ", "OpenAI=オープンエーアイ", "音声入力", "整え", "誤変換"]
 vocab = load_vocabulary(root / "vocab.txt", extra)
 engine = Engine(DEFAULT_MODEL, vocab)
 engine.warm_up()

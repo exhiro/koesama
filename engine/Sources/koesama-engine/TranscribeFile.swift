@@ -1,11 +1,11 @@
-// kotodama-engine transcribe-file <16kHz の WAV か PCM> <結果.json> [--tier 段|none] [--vocab vocab.txt] [--progress] [--resources 部品] [--style punct|clean]
+// koesama-engine transcribe-file <16kHz の WAV か PCM> <結果.json> [--tier 段|none] [--vocab vocab.txt] [--progress] [--resources 部品] [--style punct|clean]
 // ファイルの文字起こし（FileJob）を1本通す。アプリは音声入力のエンジンとは別のプロセスとして動かす（0.12.0）:
 // 止める時はプロセスを終わらせ、音声入力の間は一時停止させる（音声入力を待たせない）。
 // --progress: 標準出力に、進み具合を1行の JSON で書く（{"type":"progress",...}、最後に {"type":"done"}）。
 // 時間とメモリも結果に入れる（0.12.0 の測定にも使った）
 import Darwin
 import Foundation
-import KotodamaEngine
+import KoeSamaEngine
 import MLX
 
 /// このプロセスが今使っているメモリ（アクティビティモニタの「メモリ」と同じ phys_footprint）
@@ -27,7 +27,7 @@ func transcribeFile(_ args: ArraySlice<String>) throws -> Int32 {
     var style = "punct"
     var blockChars = 450
     var chunkSeconds = 30.0
-    var vocabURL: URL? = kotodamaHome.appendingPathComponent("vocab.txt")
+    var vocabURL: URL? = koesamaHome.appendingPathComponent("vocab.txt")
     // 引数の順は問わない（アプリの開発の形は、先に --resources を付ける）
     while !rest.isEmpty {
         let name = rest.removeFirst()
@@ -50,7 +50,7 @@ func transcribeFile(_ args: ArraySlice<String>) throws -> Int32 {
         }
     }
     guard positional.count == 2 else {
-        say("使い方: kotodama-engine transcribe-file <音声> <結果.json> [--tier 段|none] [--vocab vocab.txt] [--progress]")
+        say("使い方: koesama-engine transcribe-file <音声> <結果.json> [--tier 段|none] [--vocab vocab.txt] [--progress]")
         return 2
     }
     let input = URL(fileURLWithPath: positional[0])
@@ -66,13 +66,13 @@ func transcribeFile(_ args: ArraySlice<String>) throws -> Int32 {
     // 外部の LLM は使わない（ファイルの文字起こしは、すべてこの Mac の中）。外部を選んでいる時は手元の段で
     if tier.hasPrefix("remote:") { tier = "auto" }
     let folders = resourceFolders(resources)
-    guard let metallib = findResource(nil, env: "KOTODAMA_METALLIB", names: metallibNames(), folders: folders) else {
+    guard let metallib = findResource(nil, env: "KOESAMA_METALLIB", names: metallibNames(), folders: folders) else {
         say("mlx.metallib がありません")
         return 1
     }
     GPU.metallib = metallib
     var sudachi: Sudachi?
-    if let dic = findResource(nil, env: "KOTODAMA_SUDACHI_DICT", names: ["system.dic", "sudachidict/system.dic"], folders: folders) {
+    if let dic = findResource(nil, env: "KOESAMA_SUDACHI_DICT", names: ["system.dic", "sudachidict/system.dic"], folders: folders) {
         sudachi = Sudachi(dictionary: dic)
     }
     let readings = Readings(sudachi)

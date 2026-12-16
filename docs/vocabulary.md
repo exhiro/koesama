@@ -6,11 +6,11 @@
 
 ## 登録する
 
-メインの窓（メニューの「Kotodama を開く…」）→「単語帳」→「＋ 単語帳へ追加」。
+メインの窓（メニューの「KoeSama を開く…」）→「単語帳」→「＋ 単語帳へ追加」。
 
 | 欄 | 書くこと | 例 |
 |---|---|---|
-| 書き方 | 入れたい書き方 | `Kotodama` |
+| 書き方 | 入れたい書き方 | `KoeSama` |
 | 読みと、聞き違えられた書き方 | 読み、または実際に間違って書かれた形。カンマ区切りで複数 | `ことだま,コトダマ` |
 
 - 読みは省略可
@@ -64,5 +64,5 @@
 
 ## ファイル
 
-- 中身は `~/Library/Application Support/Kotodama/vocab.txt`
+- 中身は `~/Library/Application Support/KoeSama/vocab.txt`
 - 書き方は [設定ファイル](files.md#vocabtxt)

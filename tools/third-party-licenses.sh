@@ -31,7 +31,7 @@ cargo="${CARGO:-$HOME/.cargo/bin/cargo}"
 (cd "$root/engine/sudachi" && "$cargo" metadata --format-version 1 --locked) | /usr/bin/python3 -I -c '
 import json, sys
 for p in json.load(sys.stdin)["packages"]:
-    if p["name"] != "kotodama-sudachi":
+    if p["name"] != "koesama-sudachi":
         print(p["name"] + "-" + p["version"], p["manifest_path"].rsplit("/", 1)[0], sep="\t")
 ' | while IFS=$'\t' read -r name dir; do
     # ワークスペースの中の部品（sudachi.rs など）は、ライセンス文がリポジトリの一番上にある

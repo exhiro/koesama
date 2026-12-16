@@ -1,4 +1,4 @@
-"""Python のエンジンの整え（Gemma）の答えを作る。Swift の `kotodama-engine parity-polish` が同じ答えになるかを比べる。
+"""Python のエンジンの整え（Gemma）の答えを作る。Swift の `koesama-engine parity-polish` が同じ答えになるかを比べる。
 
   .venv/bin/python -I engine/parity/polish_cases.py <置き場> <LLMのフォルダ> [本数]
 

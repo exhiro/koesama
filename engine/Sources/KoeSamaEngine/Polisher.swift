@@ -8,18 +8,18 @@ import Tokenizers
 
 // MARK: 置き場
 
-/// 利用者のデータの置き場（単語帳、指示、記録、取得したモデル）。アプリが KOTODAMA_HOME で渡す。無ければ今のフォルダ（開発用）
-public let kotodamaHome: URL = {
-    if let home = ProcessInfo.processInfo.environment["KOTODAMA_HOME"], !home.isEmpty { return URL(fileURLWithPath: home) }
+/// 利用者のデータの置き場（単語帳、指示、記録、取得したモデル）。アプリが KOESAMA_HOME で渡す。無ければ今のフォルダ（開発用）
+public let koesamaHome: URL = {
+    if let home = ProcessInfo.processInfo.environment["KOESAMA_HOME"], !home.isEmpty { return URL(fileURLWithPath: home) }
     return URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
 }()
 
 /// アプリに同梱したモデルの置き場（読むだけ）
-let bundledModels: URL? = ProcessInfo.processInfo.environment["KOTODAMA_BUNDLED_MODELS"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }
+let bundledModels: URL? = ProcessInfo.processInfo.environment["KOESAMA_BUNDLED_MODELS"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }
 
 /// モデルのフォルダ。利用者の置き場に無く、同梱してあれば同梱の方（engine.model_path）
 public func modelPath(_ name: String) -> URL {
-    let path = kotodamaHome.appendingPathComponent("models").appendingPathComponent(name)
+    let path = koesamaHome.appendingPathComponent("models").appendingPathComponent(name)
     if !FileManager.default.fileExists(atPath: path.path), let bundled = bundledModels {
         let b = bundled.appendingPathComponent(name)
         if FileManager.default.fileExists(atPath: b.path) { return b }

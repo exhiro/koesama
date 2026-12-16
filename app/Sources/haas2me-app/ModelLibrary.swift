@@ -5,7 +5,7 @@ import SwiftUI
 
 /// モデルの置き場の管理: 取得、大きさの表示、削除。
 /// - どのモデルも（日本語の認識モデル Haas も、0.7.0 から）、利用者がボタンを押した時だけ、決まった取得元・決まった版から取る。
-///   取った中身は SHA-256 で確かめ、違えば捨てる。置き場は ~/Library/Application Support/Kotodama/models/
+///   取った中身は SHA-256 で確かめ、違えば捨てる。置き場は ~/Library/Application Support/KoeSama/models/
 struct ModelFile {
     let path: String
     let size: Int64
@@ -348,7 +348,7 @@ private final class DownloadDelegate: NSObject, URLSessionDownloadDelegate {
             complete(.failure(ModelLibrary.DownloadError.status(status)))
             return
         }
-        let keep = FileManager.default.temporaryDirectory.appendingPathComponent("kotodama-\(UUID().uuidString)")
+        let keep = FileManager.default.temporaryDirectory.appendingPathComponent("koesama-\(UUID().uuidString)")
         do {
             try FileManager.default.moveItem(at: location, to: keep)
             complete(.success(keep))
@@ -399,7 +399,7 @@ struct LibraryTab: View {
         .scrollContentBackground(.hidden)
         .padding(.horizontal, 4)
         .onAppear { library.refresh() }
-        .alert("Kotodama を Mac から取り除きますか？", isPresented: $library.confirmUninstall) {
+        .alert("KoeSama を Mac から取り除きますか？", isPresented: $library.confirmUninstall) {
             Button("取り除く", role: .destructive) { library.onUninstall() }
             Button("やめる", role: .cancel) {}
         } message: {
@@ -451,7 +451,7 @@ struct LibraryTab: View {
                 }
             }
             HStack {
-                Button("Kotodama を Mac から取り除く…", role: .destructive) { library.confirmUninstall = true }
+                Button("KoeSama を Mac から取り除く…", role: .destructive) { library.confirmUninstall = true }
                     .disabled(library.places.kind != .bundled || library.downloading != nil)
             }
         } header: {

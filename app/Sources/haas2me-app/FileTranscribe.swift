@@ -151,7 +151,7 @@ final class FileTranscriber: ObservableObject {
         startedAt = Date()
         showing = nil
         phase = .converting
-        let work = FileManager.default.temporaryDirectory.appendingPathComponent("kotodama-file-\(UUID().uuidString)", isDirectory: true)
+        let work = FileManager.default.temporaryDirectory.appendingPathComponent("koesama-file-\(UUID().uuidString)", isDirectory: true)
         try? FileManager.default.createDirectory(at: work, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         self.work = work
         let wav = work.appendingPathComponent("audio.wav")
@@ -550,7 +550,7 @@ struct FileTranscribePage: View {
             Text("すべてこの Mac の中で処理します。外部の LLM を選んでいても、ファイルの文字起こしには使いません。")
             Text("目安: 1時間の音声で約4分（整えのモデル Gemma 4 12B、M5 Max の Mac で測定）。音声入力をしている間は一時停止します。")
             Text("文字起こしの間は、音声認識と整えのモデルをもう1組読み込むため、メモリを多く使います（12B で約9GB）。")
-            Text("書き起こしは ~/Library/Application Support/Kotodama/transcripts に残ります。")
+            Text("書き起こしは ~/Library/Application Support/KoeSama/transcripts に残ります。")
         }
         .font(.footnote).foregroundStyle(.secondary)
         .fixedSize(horizontal: false, vertical: true)

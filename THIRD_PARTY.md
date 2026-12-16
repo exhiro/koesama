@@ -1,6 +1,6 @@
 # 使っているモデルとソフトウェアのライセンス
 
-Kotodama 自体のコードは Apache License 2.0（`LICENSE`）です。
+KoeSama 自体のコードは Apache License 2.0（`LICENSE`）です。
 下のモデルとライブラリは、このリポジトリには入っておらず、セットアップの時にそれぞれの配布元から取得します。
 ビルドしたアプリにこれらを同梱して配る場合は、この一覧の「配る時に必要なこと」を守ってください。
 
@@ -23,7 +23,7 @@ Kotodama 自体のコードは Apache License 2.0（`LICENSE`）です。
   公開したリポジトリには `LICENSE`（Apache-2.0 の全文）と、元の著作権表示・変換したこと・開発元と無関係であることを書いた `NOTICE` を入れ、アプリはこの2つも一緒に取る。
   重みは basyauma-tech/Haas-ja-v1.0-mlx（版 e59c1cc）と同じ（テンソルの中身が一致することを 2026-12-14 に確かめた）
 
-## アプリが動く時に使う部品（0.5.0 から。エンジンは Swift の `kotodama-engine`）
+## アプリが動く時に使う部品（0.5.0 から。エンジンは Swift の `koesama-engine`）
 
 配る形のアプリには、下の部品を組み込んだエンジンと、ライセンス文（`Contents/Resources/licenses/third_party/`、`tools/third-party-licenses.sh` が集める）を入れる。
 
@@ -37,6 +37,7 @@ Kotodama 自体のコードは Apache License 2.0（`LICENSE`）です。
 | EventSource / yyjson | MIT | 上の部品が使う |
 | sudachi.rs（rev 5de0410）と Rust の部品（regex、serde ほか約40） | Apache-2.0 / MIT ほか | 読み（形態素解析）。一覧と版は `engine/sudachi/Cargo.lock` |
 | Silero VAD v6.3（重み。[snakers4/silero-vad](https://github.com/snakers4/silero-vad)、コミット 63d4a2a） | MIT | 声かどうかの判定（0.12.9 から）。ONNX から 16kHz の重みだけを取り出し（`tools/silero-vad-weights.py`）、計算は Swift に写した（`VoiceDetector.swift`）。ライセンス文を同梱する |
+| Klee One SemiBold（書体。[fontworks-fonts/Klee](https://github.com/fontworks-fonts/Klee)、コミット 8b05327） | SIL OFL 1.1 | アプリのアイコン・メニューバー・送った後の印・案内の「声」「声さま」の字（0.16.0 から）。アプリに同梱し、起動の時にアプリの中だけに登録する。ライセンス文（`OFL.txt`）を同梱する。書体は単体で売らない、名前を変えて配る時は予約名「Klee」を使わない |
 | SudachiDict full 20261015 | Apache-2.0 | 一部が UniDic 由来。`LEGAL` にある UniDic（BSD-3-Clause）の著作権表示を同梱する |
 | pocketfft（コミット 33ae5dc） | BSD-3-Clause | `engine/Sources/CPocketFFT/` にそのまま入れた。numpy が使うものと同じ |
 | libswiftCompatibilitySpan.dylib | Apache-2.0（Swift の例外つき） | Swift の実行時の部品。macOS 26 より前の Mac で要る |

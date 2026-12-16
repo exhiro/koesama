@@ -35,8 +35,10 @@ if arguments.contains("--miccheck") {
     print("選んだマイク: \(uid.isEmpty ? "Mac の設定に従う" : uid)（使うのは: \(Microphones.preferred()?.name ?? system?.name ?? "-")）")
     exit(0)
 }
+// KoeSama からの改名（0.16.0）: 前のアプリを止め、初めての起動ならデータと設定を移す（ログを開く前に）
+if !arguments.contains("--makeicon") { Migration.run() }
 if Bundle.main.bundlePath.hasSuffix(".app"), isatty(2) == 0 {
-    // Finder から起動したとき: ログ（エンジンの分も）を ~/Library/Application Support/Kotodama/Logs/kotodama.log に書く
+    // Finder から起動したとき: ログ（エンジンの分も）を ~/Library/Application Support/KoeSama/Logs/koesama.log に書く
     LogFile.open()
 }
 if let index = arguments.firstIndex(of: "--selftest"), index + 1 < arguments.count {
@@ -186,7 +188,7 @@ if let index = arguments.firstIndex(of: "--onboardingcheck"), index + 1 < argume
     // 設定や進み具合は書き換えない（読むだけ）。モデルの段は、空の置き場で描く
     let app = NSApplication.shared
     app.setActivationPolicy(.accessory)
-    let home = FileManager.default.temporaryDirectory.appendingPathComponent("kotodama-onboardingcheck-\(UUID().uuidString)")
+    let home = FileManager.default.temporaryDirectory.appendingPathComponent("koesama-onboardingcheck-\(UUID().uuidString)")
     let settings = SettingsModel(files: ConfigFiles(root: home))
     settings.library = ModelLibrary(places: Places(kind: .development, home: home, projectRoot: nil, engine: nil, bundledModels: nil))
     var ok = true

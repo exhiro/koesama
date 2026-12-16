@@ -534,7 +534,7 @@ struct PolishPage: View {
             } header: {
                 Text("画面の文脈")
             } footer: {
-                footnote("入力先の画面に出ている名前や用語を手がかりに、聞き違えられたカタカナの言葉を画面の書き方に直します（例: 画面に Kotodama とあれば「コトダマ」→ Kotodama）。画面を読むのは、録音を始めた時の1回だけです。パスワードの欄がある画面は読みません。画面の文字は Mac の外に送らず、保存もしません。入力の後にあなたが聞き違いや誤変換を直すと、その言葉も覚えます。")
+                footnote("入力先の画面に出ている名前や用語を手がかりに、聞き違えられたカタカナの言葉を画面の書き方に直します（例: 画面に KoeSama とあれば「コトダマ」→ KoeSama）。画面を読むのは、録音を始めた時の1回だけです。パスワードの欄がある画面は読みません。画面の文字は Mac の外に送らず、保存もしません。入力の後にあなたが聞き違いや誤変換を直すと、その言葉も覚えます。")
             }
         }
     }
@@ -698,7 +698,7 @@ struct DataPage: View {
             } header: {
                 Text("履歴と統計")
             } footer: {
-                footnote("入力した文章と、整える前の文章、入力先のアプリ、話した長さを残します。ダッシュボードと統計は、この履歴から数えます。オフにすると、履歴も統計も作りません。置き場: ~/Library/Application Support/Kotodama/history")
+                footnote("入力した文章と、整える前の文章、入力先のアプリ、話した長さを残します。ダッシュボードと統計は、この履歴から数えます。オフにすると、履歴も統計も作りません。置き場: ~/Library/Application Support/KoeSama/history")
             }
             .alert("履歴を残すのをやめますか？", isPresented: $model.confirmHistoryOff) {
                 Button("オフにして、残っている履歴も消す", role: .destructive) { model.setHistoryOn(false, deleting: true) }

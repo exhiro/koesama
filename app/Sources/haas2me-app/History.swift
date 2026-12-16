@@ -3,7 +3,7 @@ import Foundation
 
 /// 入力の履歴（0.9.0）。統計はこの履歴から数える（履歴をオフにすると統計も無い）。
 ///
-/// 置き場: `~/Library/Application Support/Kotodama/history/2026-12.jsonl`（月ごと、1行が入力1回）。
+/// 置き場: `~/Library/Application Support/KoeSama/history/2026-12.jsonl`（月ごと、1行が入力1回）。
 /// 開発者向けの録音の保存（data/）とは別。開発の形でも同じ場所に書く。
 struct HistoryEntry: Identifiable, Equatable {
     var time: Date
@@ -43,10 +43,10 @@ enum History {
 
     /// 置き場。試験のときは差し替える
     static var folder = FileManager.default.homeDirectoryForCurrentUser
-        .appendingPathComponent("Library/Application Support/Kotodama/history", isDirectory: true)
+        .appendingPathComponent("Library/Application Support/KoeSama/history", isDirectory: true)
 
     /// 書き換えを1本にまとめる（入力のたびの書き足しと、削除が重ならないように）
-    private static let queue = DispatchQueue(label: "kotodama.history")
+    private static let queue = DispatchQueue(label: "koesama.history")
 
     /// 文字数: 空白と改行を数えない
     static func count(_ text: String) -> Int { text.filter { !$0.isWhitespace }.count }
@@ -93,7 +93,7 @@ enum History {
         }
     }
 
-    static let changed = Notification.Name("KotodamaHistoryChanged")
+    static let changed = Notification.Name("KoeSamaHistoryChanged")
 
     private static func ensureFolder() throws {
         try FileManager.default.createDirectory(

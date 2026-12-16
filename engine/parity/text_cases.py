@@ -1,5 +1,5 @@
 """Python のエンジンの文字の処理（整えの規則、語彙、画面の語）に、記録の文章を通して答えを作る。
-Swift のエンジンの `kotodama-engine parity-text <答え>` が同じ答えになるかを比べる。
+Swift のエンジンの `koesama-engine parity-text <答え>` が同じ答えになるかを比べる。
 
   .venv/bin/python -I engine/parity/text_cases.py <答えの置き場.json>
 
@@ -71,7 +71,7 @@ for a, b in pairs[:600]:
 for typed, shown in typed_screens:
     cases["corrections"].append([typed, shown, [list(x) for x in screen.corrections(typed, shown)]])
     cases["kanji"].append([typed, shown, screen.kanji_corrections(typed, shown)])
-readings = {"Claude": "クロード", "OpenWhispr": "オープンウィスパー/オープンミスパー", "Swift": "スイフト", "GitHub": "ギットハブ", "Kotodama": "コトダマ"}
+readings = {"Claude": "クロード", "OpenWhispr": "オープンウィスパー/オープンミスパー", "Swift": "スイフト", "GitHub": "ギットハブ", "KoeSama": "コトダマ"}
 for t in texts:
     used = set()
     cases["replace"].append([t, screen.replace_heard(t, readings, used), sorted(used)])

@@ -16,42 +16,59 @@
 
 ## 入れる
 
-1. [Releases](https://github.com/exhiro/kotodama/releases) から `Kotodama.zip` を取り、開く
-2. 出てきた `Kotodama.app` を「アプリケーション」フォルダへ移す
+1. [Releases](https://github.com/exhiro/koesama/releases) から `KoeSama.zip` を取り、開く
+2. 出てきた `KoeSama.app` を「アプリケーション」フォルダへ移す
 3. ダブルクリックで起動する
-   - Dock には表示なし。画面上のメニューバーに「霊」の字のアイコン
+   - Dock には表示なし。画面上のメニューバーに「声」の字のアイコン
 4. [初めての案内](first-run.md) を順に進める
 
 ## 公証していないアプリの開き方
 
-Kotodama は Apple の公証なし。初めて開くと「開発元を確認できない」「Apple は検証できませんでした」の表示で停止。
+KoeSama は Apple の公証なし。初めて開くと「開発元を確認できない」「Apple は検証できませんでした」の表示で停止。
 
 1. その窓を「完了」（または「キャンセル」）で閉じる
-2. システム設定 →「プライバシーとセキュリティ」を開き、下のほうの「"Kotodama" は…ブロックされました」の横の「このまま開く」を押す
-3. もう一度 Kotodama を開き、出てきた窓で「開く」を押す（Mac のパスワードを聞かれることがある）
+2. システム設定 →「プライバシーとセキュリティ」を開き、下のほうの「"KoeSama" は…ブロックされました」の横の「このまま開く」を押す
+3. もう一度 KoeSama を開き、出てきた窓で「開く」を押す（Mac のパスワードを聞かれることがある）
 
 - 2回目からは普通に起動
 - 新しい版への入れ替え後、もう一度この手順が要る場合あり
 - ターミナルが使えるなら、代わりにこの1行でも可（ダウンロードした印を外す）:
 
 ```sh
-xattr -dr com.apple.quarantine /Applications/Kotodama.app
+xattr -dr com.apple.quarantine /Applications/KoeSama.app
 ```
 
 ## ダウンロードしたファイルを確かめる
 
-- リリースのページに `Kotodama.zip` の SHA-256 を記載
-- `shasum -a 256 Kotodama.zip` の結果と同じなら、途中での書き換えなし
+- リリースのページに `KoeSama.zip` の SHA-256 を記載
+- `shasum -a 256 KoeSama.zip` の結果と同じなら、途中での書き換えなし
 
 ## 新しい版に入れ替える
 
-1. メニューバーの Kotodama →「終了」
-2. 新しい `Kotodama.app` で、「アプリケーション」の古いものを置き換える
+1. メニューバーの KoeSama →「終了」
+2. 新しい `KoeSama.app` で、「アプリケーション」の古いものを置き換える
 3. 起動する（必要なら、上の「公証していないアプリの開き方」）
 
-- 単語帳、指示、取得したモデル、設定は `~/Library/Application Support/Kotodama/` などに残り、そのまま使用可
+- 単語帳、指示、取得したモデル、設定は `~/Library/Application Support/KoeSama/` などに残り、そのまま使用可
 - 配布版は、いつも同じ自作の証明書で署名。そのため、マイクとアクセシビリティの許可は入れ替え後も維持
 - 新しい版の自動確認なし（理由: 通信しないため）。新しい版は Releases で確認
+
+## Kotodama から移る（0.16.0）
+
+0.16.0 で、名前を Kotodama から KoeSama に変更（理由: 同じ名前のアプリが多いため）。アプリの識別子とデータの置き場も変更。
+
+1. メニューバーの Kotodama →「終了」（しなくても、KoeSama が起動の時に終了させる）
+2. `KoeSama.app` を「アプリケーション」へ入れて起動
+3. 「Kotodama は KoeSama に名前が変わりました」の窓 →「ゴミ箱に入れる」で、前の `Kotodama.app` を片づける
+4. 案内の「許可」の段で、マイクとアクセシビリティを許可し直す
+
+- 初めての起動で自動で引き継ぐもの
+  - データのフォルダ: `~/Library/Application Support/Kotodama/` → `~/Library/Application Support/KoeSama/`（単語帳、指示、履歴、取得したモデル、ログ。同じ Mac の中での移動のみ）
+  - 設定（キー、録音のしかた、表示など）
+  - 外部の LLM の API キー（キーチェーン）。この時だけ、キーチェーンの確認が出る場合あり
+- 引き継げないもの: マイクとアクセシビリティの許可（Mac がアプリの識別子ごとに記録するため）。システム設定の一覧に残る「Kotodama」は、消してよい
+- ログイン時の自動起動: KoeSama を改めて登録。システム設定の「ログイン項目」に残る「Kotodama」は、消してよい
+- 前の `Kotodama.app` が残っていても、KoeSama は起動のたびに Kotodama を終了させる（録音と入力が二重にならないように）
 
 ## 自分で作る
 

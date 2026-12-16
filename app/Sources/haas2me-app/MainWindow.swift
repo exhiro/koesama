@@ -588,7 +588,7 @@ struct EditGuidePage: View {
 
 struct HelpPage: View {
     @ObservedObject var model: MainModel
-    static let docs = URL(string: "https://github.com/exhiro/kotodama/blob/main/docs/README.md")!
+    static let docs = URL(string: "https://github.com/exhiro/koesama/blob/main/docs/README.md")!
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -632,7 +632,7 @@ final class MainWindow: NSObject, NSWindowDelegate {
             created.isReleasedWhenClosed = false
             created.delegate = self
             created.center()
-            created.setFrameAutosaveName("KotodamaMain")
+            created.setFrameAutosaveName("KoeSamaMain")
             window = created
         }
         if window?.isVisible != true { model.settings.reloadKeepingEdits() }
@@ -653,7 +653,7 @@ func renderMainCheck(root: String, out: String, page: String, history: String?) 
     app.setActivationPolicy(.accessory)
     if let history { History.folder = URL(fileURLWithPath: history, isDirectory: true) }
     // 取り込みの確かめ: 環境変数に sessions.jsonl を渡すと、履歴の置き場（試験用）へ取り込んでから写す
-    if history != nil, let sessions = ProcessInfo.processInfo.environment["KOTODAMA_IMPORT"] {
+    if history != nil, let sessions = ProcessInfo.processInfo.environment["KOESAMA_IMPORT"] {
         print("取り込み:", History.importSessions(from: URL(fileURLWithPath: sessions)), "件")
         print("2回目:", History.importSessions(from: URL(fileURLWithPath: sessions)), "件")
     }

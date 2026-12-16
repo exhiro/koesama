@@ -166,7 +166,7 @@ enum Inserter {
         let role = copy(element, kAXRoleAttribute).1 as? String ?? "?"
         if textRoles.contains(role) { return .text("\(name): \(role)") }
         if copy(element, kAXSelectedTextRangeAttribute).0 == .success { return .text("\(name): \(role) 選択範囲あり") }
-        // Kotodama 自身（0.9.0 からメインの窓が前面に来る）: 文字の欄は上で見分けられるので、それ以外は入力先なし。
+        // KoeSama 自身（0.9.0 からメインの窓が前面に来る）: 文字の欄は上で見分けられるので、それ以外は入力先なし。
         // 「不明」にすると、窓に打ち込んで文章が消え、札も出なかった（0.11.1）
         if front.processIdentifier == ProcessInfo.processInfo.processIdentifier { return .none("\(name): \(role)") }
         if let id = front.bundleIdentifier, (UserDefaults.standard.stringArray(forKey: typeAnywayKey) ?? []).contains(id) {

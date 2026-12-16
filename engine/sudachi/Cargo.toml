@@ -1,7 +1,7 @@
 # Swift から Sudachi（sudachi.rs、Apache-2.0、Works Applications）の読みを使うための C の窓口。
 # engine/build.sh が `cargo build --release` で静的ライブラリにする。sudachi.rs は v0.7.0 のコミットに固定する
 [package]
-name = "kotodama-sudachi"
+name = "koesama-sudachi"
 version = "0.1.0"
 edition = "2021"
 license = "Apache-2.0"

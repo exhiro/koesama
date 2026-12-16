@@ -23,7 +23,7 @@ cd ..
 uv sync
 ./tools/swift-deps.sh
 
-# 3. 配る形のアプリ → dist/Kotodama.app
+# 3. 配る形のアプリ → dist/KoeSama.app
 ./app/make-dist.sh
 ```
 
@@ -44,7 +44,7 @@ uv sync
 
 ### `engine/build.sh [release|debug]`
 
-- `pyproject.toml` の版と `engine/Sources/KotodamaEngine/Version.swift` の `engineVersion` が違えば停止
+- `pyproject.toml` の版と `engine/Sources/KoeSamaEngine/Version.swift` の `engineVersion` が違えば停止
 - Sudachi（`engine/sudachi/`、Rust）を静的ライブラリにしてから、Swift をビルド
 - 作った Mac のフォルダの場所は、実行ファイルに残さない（`-file-prefix-map`、`--remap-path-prefix`）
 
@@ -61,14 +61,14 @@ uv sync
 
 | 環境変数 | 意味 | 最初の値 |
 |---|---|---|
-| `KOTODAMA_SIGN_ID` | 署名に使う証明書 | 自作の「haas2me local signing」があればそれ、無ければその場かぎりの署名 |
-| `KOTODAMA_BUNDLE_ID` | 識別子 | `com.exhiro.kotodama` |
+| `KOESAMA_SIGN_ID` | 署名に使う証明書 | 自作の「haas2me local signing」があればそれ、無ければその場かぎりの署名 |
+| `KOESAMA_BUNDLE_ID` | 識別子 | `com.exhiro.koesama` |
 
 - `Developer ID Application: …` を指定すると、hardened runtime と時刻の印を付加。公証は別途
 
 ### `app/make-app.sh`（開発の形）
 
-- プロジェクトの直下に `Kotodama.app` を作成。エンジン、部品、モデルは、プロジェクトのフォルダのものを使用。ほかの Mac では動作不可
+- プロジェクトの直下に `KoeSama.app` を作成。エンジン、部品、モデルは、プロジェクトのフォルダのものを使用。ほかの Mac では動作不可
 - 識別子は `haas2me-app`。データの置き場はプロジェクトのフォルダ
 - モデルの置き場は `models/`:
 
@@ -98,9 +98,9 @@ hf download mlx-community/gemma-4-e4b-it-4bit --local-dir models/llm/gemma-4-e4b
 ## 配る
 
 1. `./app/make-dist.sh`
-2. `ditto -c -k --keepParent dist/Kotodama.app Kotodama.zip`（署名を壊さずに圧縮）
-3. `shasum -a 256 Kotodama.zip` を、リリースの説明に記載
-4. GitHub の Releases に `Kotodama.zip` をアップロード
+2. `ditto -c -k --keepParent dist/KoeSama.app KoeSama.zip`（署名を壊さずに圧縮）
+3. `shasum -a 256 KoeSama.zip` を、リリースの説明に記載
+4. GitHub の Releases に `KoeSama.zip` をアップロード
 
 - 2026/12/15 時点（0.8.7）で公証なし（理由: Apple の有料の開発者登録が必要なため）。利用者は [入れ方](../install.md#公証していないアプリの開き方) の手順で開く
 - 毎回同じ自作の証明書で署名すれば、利用者の Mac で許可を引き継ぎ

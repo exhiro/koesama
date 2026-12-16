@@ -119,8 +119,8 @@ def test_corrections_finds_words_the_user_fixed():
     assert corrections(typed, "今日はGPT4を試してみました。") == []
     assert corrections(typed, "今日は新しい道具を試してみました。") == []
     # 文章の端の語は、行の端にあるものだけ
-    assert corrections("コトダマを使っています", "題\nKotodamaを使っています") == [("コトダマ", "Kotodama")]
-    assert corrections("コトダマを使っています", "題XKotodamaを使っています") == []
+    assert corrections("コエサマを使っています", "題\nKoeSamaを使っています") == [("コエサマ", "KoeSama")]
+    assert corrections("コエサマを使っています", "題XKoeSamaを使っています") == []
 
 
 def test_screen_words_learn_from_user_fixes(tmp_path):
@@ -128,16 +128,16 @@ def test_screen_words_learn_from_user_fixes(tmp_path):
         return
     path = tmp_path / "screen_words.txt"
     words = ScreenWords(path)
-    llm = FakeLLM({"OpenWhispr": "オープンウィスパー", "Kotodama": "コトダマ", "Obsidian": "オブシディアン"})
+    llm = FakeLLM({"OpenWhispr": "オープンウィスパー", "KoeSama": "コエサマ", "Obsidian": "オブシディアン"})
     typed = ["今日はオープンミスパーを試してみました。", "それからオープンミシュパを開いたんですよ。", "あとでスクライブを見ておきます。"]
-    screen = "今日はOpenWhisprを試してみました。\nそれからOpenWhisprを開いたんですよ。\nあとでKotodamaを見ておきます。"
+    screen = "今日はOpenWhisprを試してみました。\nそれからOpenWhisprを開いたんですよ。\nあとでKoeSamaを見ておきます。"
     words.notice(typed, screen)
     assert words.waiting and not path.exists()  # 拾っただけでは残さない
     while words.learn_one(llm):
         pass
     saved = path.read_text(encoding="utf-8")
     # 読みが近い直しは覚える。少し遠い聞こえ方は、その形も並べて残す。読みが遠い直し（書き換え）は覚えない
-    assert "OpenWhispr=オープンウィスパー/オープンミシュパ," in saved and "Kotodama" not in saved
+    assert "OpenWhispr=オープンウィスパー/オープンミシュパ," in saved and "KoeSama" not in saved
     again = ScreenWords(path)
     assert again.fix("オープンミスパーとオープンミシュパ") == "OpenWhisprとOpenWhispr"
     # 消した語は、直しからも覚え直さない

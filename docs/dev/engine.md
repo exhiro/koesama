@@ -2,7 +2,7 @@
 
 [目次](../README.md)
 
-- `engine/Sources/KotodamaEngine/` の多くは、Python 版（`src/haas2me/`）を Swift に写したもの
+- `engine/Sources/KoeSamaEngine/` の多くは、Python 版（`src/haas2me/`）を Swift に写したもの
 - 目標は「同じ入力なら、最後の桁まで同じ出力」。確かめ方: [比べ合わせ](parity.md)
 
 ## 区切り（`Live.swift`、`Server.swift`）
@@ -118,12 +118,12 @@
 
 | 種類 | 中身 |
 |---|---|
-| 環境変数 | `KOTODAMA_HOME`、`KOTODAMA_BUNDLED_MODELS`、`KOTODAMA_ENGINE_RESOURCES`、`KOTODAMA_METALLIB`、`KOTODAMA_SUDACHI_DICT`、`KOTODAMA_SILERO_VAD`、`MLX_ENABLE_TF32`（無ければ 0） |
+| 環境変数 | `KOESAMA_HOME`、`KOESAMA_BUNDLED_MODELS`、`KOESAMA_ENGINE_RESOURCES`、`KOESAMA_METALLIB`、`KOESAMA_SUDACHI_DICT`、`KOESAMA_SILERO_VAD`、`MLX_ENABLE_TF32`（無ければ 0） |
 | ファイル | `vocab.txt`、`commands.txt`、`models.txt`、`screen_words.txt`、`data/sessions.jsonl`（見積もり用） |
 | モデル | `models/Haas-ja-v1.0-mlx`、`models/parakeet-tdt-0.6b-v2-mlx`、`models/llm/<gemma>` |
 | 部品 | `metallib/macos{14,26,27}/mlx.metallib`（macOS の版で選択）、`sudachidict/system.dic`、`silero/silero_vad_16k.bin`（無くても動く） |
 
-## `kotodama-engine serve` の引数
+## `koesama-engine serve` の引数
 
 | 引数 | 意味 |
 |---|---|

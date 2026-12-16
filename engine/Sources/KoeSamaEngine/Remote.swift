@@ -65,7 +65,7 @@ public struct Remote: Sendable {
     static func isClaudeHost(_ host: String) -> Bool {
         #if DEBUG
         // 試験用（デバッグ版だけ）: 偽のサーバーを Claude API として扱う
-        if let test = ProcessInfo.processInfo.environment["KOTODAMA_TEST_CLAUDE_HOST"], host == test { return true }
+        if let test = ProcessInfo.processInfo.environment["KOESAMA_TEST_CLAUDE_HOST"], host == test { return true }
         #endif
         return host.lowercased() == "api.anthropic.com"
     }

@@ -268,6 +268,29 @@ enum Keychain {
         _ = writeBundle(keys)
     }
 
+    /// 改名の前のアプリ（Kotodama）のキーを、こちらへ写す（0.16.0）。こちらに同じ名前のキーがあれば、こちらを残す。
+    /// 前のアプリの項目は消す（同じ証明書の別のアプリなので、読む時と消す時にキーチェーンの確認が出ることがある）
+    @discardableResult
+    static func importLegacy(service legacy: String) -> Int {
+        lock.lock(); defer { lock.unlock() }
+        let old: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: legacy, kSecAttrAccount as String: bundleAccount]
+        var q = old
+        q[kSecReturnData as String] = true
+        q[kSecMatchLimit as String] = kSecMatchLimitOne
+        var item: CFTypeRef?
+        guard SecItemCopyMatching(q as CFDictionary, &item) == errSecSuccess, let data = item as? Data,
+            let found = try? JSONDecoder().decode([String: String].self, from: data), !found.isEmpty
+        else { return 0 }
+        var keys = loadBundle()
+        var added = 0
+        for (name, key) in found where keys[name] == nil && !key.isEmpty {
+            keys[name] = key
+            added += 1
+        }
+        if added == 0 || writeBundle(keys) { SecItemDelete(old as CFDictionary) }
+        return added
+    }
+
     /// まとめの項目を読む（起動して最初の1回だけキーチェーンへ行く）。呼ぶ時は lock 済み
     private static func loadBundle() -> [String: String] {
         if let bundle { return bundle }

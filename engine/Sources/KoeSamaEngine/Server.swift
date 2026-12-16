@@ -249,7 +249,7 @@ public final class Server {
         let today = String(isoNow().prefix(10))
         guard let dir = options.dataDir, saving, keepDays > 0, prunedOn != today else { return }
         prunedOn = today
-        _ = KotodamaEngine.prune(days: keepDays, dataDir: dir)
+        _ = KoeSamaEngine.prune(days: keepDays, dataDir: dir)
     }
 
     func push(_ audio: [Float]) {
@@ -663,5 +663,5 @@ final class Inbox: @unchecked Sendable {
 }
 
 func logLine(_ message: String) {
-    FileHandle.standardError.write(Data("kotodama: \(message)\n".utf8))
+    FileHandle.standardError.write(Data("koesama: \(message)\n".utf8))
 }

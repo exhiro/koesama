@@ -1,5 +1,5 @@
-Kotodama (haas2me)
-Copyright 2026 Kotodama contributors
+KoeSama (haas2me)
+Copyright 2026 KoeSama contributors
 Licensed under the Apache License, Version 2.0 (see LICENSE).
 
 This product includes software from third-intelligence/Haas-ASR
@@ -7,12 +7,12 @@ This product includes software from third-intelligence/Haas-ASR
 licensed under the Apache License, Version 2.0. The files are in src/haas2me/_vendor/;
 segmenter.py was modified (see the note at the top of that file).
 
-The name "Kotodama" and the Kotodama icon are not licensed under the Apache License
+The name "KoeSama" and the KoeSama icon are not licensed under the Apache License
 (see section 6 of LICENSE). If you distribute a modified version, use a different name
 and icon.
 
-Kotodama is not affiliated with, endorsed by, or sponsored by Third Intelligence, Inc.,
+KoeSama is not affiliated with, endorsed by, or sponsored by Third Intelligence, Inc.,
 NVIDIA, Google, Works Applications or Apple.
 
-At run time Kotodama uses third-party models and libraries that are not part of this
+At run time KoeSama uses third-party models and libraries that are not part of this
 repository. Their licenses and the notices they require are listed in THIRD_PARTY.md.

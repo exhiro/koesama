@@ -1,5 +1,5 @@
 # Copyright Third Intelligence, Inc. Licensed under the Apache License, Version 2.0 (see LICENSE in this folder).
-# Modified by Kotodama: copied from demos/segmenter.py (Haas-ASR commit acc614f); the import
+# Modified by KoeSama: copied from demos/segmenter.py (Haas-ASR commit acc614f); the import
 # "from haas_asr.audio import SAMPLE_RATE" was replaced with the constant 16000.
 
 """Phrase segmentation for the real-time demo.

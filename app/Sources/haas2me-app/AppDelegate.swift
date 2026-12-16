@@ -164,7 +164,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             startEngine()
         } else {
             // 日本語の音声認識モデルがまだ無い（初めての起動）: 取得が終わってから起動する
-            setState("日本語の音声認識モデルを取得してください（「Kotodama を開く…」の「音声とモデル」）")
+            setState("日本語の音声認識モデルを取得してください（「KoeSama を開く…」の「音声とモデル」）")
             log("日本語の音声認識モデルがまだありません。取得の後でエンジンを起動します")
         }
         recorder.onAudio = { [weak self] data in
@@ -224,6 +224,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             // 案内を作る前から使っている人（許可もモデルもそろっている）には、自動では出さない（メニューから開ける）
             OnboardingModel.isDone = true
         }
+        // KoeSama から引き継いだ後の1回だけ: 前のアプリを片づけるかを聞く（0.16.0）
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { Migration.offerCleanup() }
         if !OnboardingModel.isDone {
             // 初めての起動（または案内の途中）: 案内の窓を出す。アクセシビリティを許可して起動し直した時は、続きから出る
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.onboarding?.show() }

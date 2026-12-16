@@ -2,7 +2,7 @@
 
 [目次](README.md)
 
-2026/12/15 時点（0.9.0）。メインの窓（メニューの「Kotodama を開く…」）の「ダッシュボード」「履歴」「統計」の中身。
+2026/12/15 時点（0.9.0）。メインの窓（メニューの「KoeSama を開く…」）の「ダッシュボード」「履歴」「統計」の中身。
 
 - 話して入力した文章を、この Mac の中に履歴として保存
 - ダッシュボードと統計の数字は、この履歴から計算（統計だけの保存なし）
@@ -82,7 +82,7 @@
 
 ## 置き場所と形式
 
-- `~/Library/Application Support/Kotodama/history/YYYY-MM.jsonl`
+- `~/Library/Application Support/KoeSama/history/YYYY-MM.jsonl`
 - 月ごとに1ファイル。1行が入力1回の JSON
 - フォルダは 0700、ファイルは 0600（自分のみ読み書き可）
 - 開発者向けの録音の保存（`data/`）とは別の場所
@@ -100,7 +100,7 @@
 | `instruction` | 使った指示の名前 |
 | `language` | 言語 |
 | `llm` | 「整えと翻訳に使うモデル」で選んでいたモデル（「使わない」の時は省略） |
-| `version` | Kotodama の版 |
+| `version` | KoeSama の版 |
 | `imported` | 取り込んだ記録の時のみ `true` |
 
 - 値の無い項目は省略（取り込んだ記録の `app_id` `app` など）

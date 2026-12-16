@@ -1,5 +1,5 @@
 """Python のエンジンの受け口（serve.Server）に、記録の録音から作ったメッセージの列を流し、返事と保存したものを残す。
-Swift の `kotodama-engine serve --replay` に同じ列を流して比べる（engine/parity/serve_compare.py）。
+Swift の `koesama-engine serve --replay` に同じ列を流して比べる（engine/parity/serve_compare.py）。
 
   .venv/bin/python -I engine/parity/serve_cases.py <置き場> [録音の本数]
 
@@ -22,7 +22,7 @@ for name in ("vocab.txt", "commands.txt"):
 (home / "models").mkdir()
 for name in ("Haas-ja-v1.0-mlx", "parakeet-tdt-0.6b-v2-mlx", "llm"):
     (home / "models" / name).symlink_to(root / "models" / name)
-os.environ["KOTODAMA_HOME"] = str(home)
+os.environ["KOESAMA_HOME"] = str(home)
 sys.path.insert(0, str(root / "src"))
 
 from haas_ja_local import load_audio  # noqa: E402

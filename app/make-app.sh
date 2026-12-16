@@ -1,11 +1,11 @@
 #!/bin/zsh
-# Kotodama.app を作る（自分の Mac で使う用。アプリの名前は Kotodama、プロジェクトの名前は haas2me）。ダブルクリックで起動できる形に包むだけで、
-# エンジン（engine/ で作る kotodama-engine）と部品（engine/.deps）とモデルは、このプロジェクトのフォルダのものを使う。他の Mac では動かない。
-#   ./app/make-app.sh            プロジェクトの直下に Kotodama.app を作る
+# KoeSama.app を作る（自分の Mac で使う用。アプリの名前は KoeSama、プロジェクトの名前は haas2me）。ダブルクリックで起動できる形に包むだけで、
+# エンジン（engine/ で作る koesama-engine）と部品（engine/.deps）とモデルは、このプロジェクトのフォルダのものを使う。他の Mac では動かない。
+#   ./app/make-app.sh            プロジェクトの直下に KoeSama.app を作る
 set -euo pipefail
 here="${0:A:h}"
 root="${here:h}"
-out="$root/Kotodama.app"
+out="$root/KoeSama.app"
 # 版は pyproject.toml の1か所で決める
 version="$(sed -n 's/^version = "\(.*\)"/\1/p' "$root/pyproject.toml" | head -1)"
 [[ -n "$version" ]] || { echo "pyproject.toml から版を読めません" >&2; exit 1; }
@@ -25,7 +25,8 @@ cp "$binary" "$out/Contents/MacOS/haas2me-app"
 # アイコン: アプリ自身に描かせた 1024px の絵から、各サイズを作って .icns にまとめる
 mkdir -p "$out/Contents/Resources"
 work="$(mktemp -d)"
-"$binary" --makeicon "$work/icon.png"
+[[ -f "$root/engine/.deps/fonts/KleeOne-SemiBold.ttf" ]] || { echo "書体 Klee One がありません。先に ./tools/swift-deps.sh を実行してください" >&2; exit 1; }
+KOESAMA_FONT="$root/engine/.deps/fonts/KleeOne-SemiBold.ttf" "$binary" --makeicon "$work/icon.png"
 mkdir "$work/AppIcon.iconset"
 for size in 16 32 128 256 512; do
     sips -z $size $size "$work/icon.png" --out "$work/AppIcon.iconset/icon_${size}x${size}.png" > /dev/null
@@ -39,8 +40,8 @@ cat > "$out/Contents/Info.plist" <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleName</key><string>Kotodama</string>
-    <key>CFBundleDisplayName</key><string>Kotodama</string>
+    <key>CFBundleName</key><string>KoeSama</string>
+    <key>CFBundleDisplayName</key><string>KoeSama</string>
     <key>CFBundleExecutable</key><string>haas2me-app</string>
     <!-- 識別子は haas2me-app のまま変えない: 設定（UserDefaults）と Mac の許可を引き継ぐ -->
     <key>CFBundleIdentifier</key><string>haas2me-app</string>

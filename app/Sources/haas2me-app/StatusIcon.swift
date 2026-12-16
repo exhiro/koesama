@@ -1,6 +1,6 @@
 import AppKit
 
-/// メニューバーのアイコン: 言霊の「霊」の字（アプリのアイコンと同じ字）。
+/// メニューバーのアイコン: 「声」の字（アプリのアイコンと同じ字。0.16.0 まで言霊の「霊」）。
 /// - 待機中: そのままの形（メニューバーの色に合わせて白か黒になる）
 /// - 音声入力中: 赤。声の大きさに合わせて、字が下から満ちる
 /// - 指示の録音中: 紫。同じく声に合わせて動く
@@ -68,7 +68,7 @@ final class StatusIcon {
 
     static let size = NSSize(width: 18, height: 17)
     private static let glyphBox = CGRect(x: 1, y: 0.5, width: 16, height: 16)
-    private static let glyph = ReiGlyph.path(fonts: ReiGlyph.small, fitting: glyphBox)
+    private static let glyph = KoeGlyph.path(fitting: glyphBox)
 
     static func draw(_ look: Look, color: NSColor?) -> NSImage {
         NSImage(size: size, flipped: false) { rect in

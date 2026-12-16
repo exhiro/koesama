@@ -8,7 +8,7 @@ config="${1:-release}"
 [[ -d "$here/.deps/mlx-swift" ]] || { echo "先に ./tools/swift-deps.sh を実行してください" >&2; exit 1; }
 # 版は pyproject.toml の1か所で決める。エンジンの版がずれていたら止める
 version="$(sed -n 's/^version = "\(.*\)"/\1/p' "${here:h}/pyproject.toml" | head -1)"
-grep -q "engineVersion = \"$version\"" "$here/Sources/KotodamaEngine/Version.swift" || { echo "engine/Sources/KotodamaEngine/Version.swift の版が pyproject.toml（$version）と違います" >&2; exit 1; }
+grep -q "engineVersion = \"$version\"" "$here/Sources/KoeSamaEngine/Version.swift" || { echo "engine/Sources/KoeSamaEngine/Version.swift の版が pyproject.toml（$version）と違います" >&2; exit 1; }
 cargo="${CARGO:-$HOME/.cargo/bin/cargo}"
 # 作る Mac の場所（部品の置き場とプロジェクトのフォルダ）を、実行ファイルに残さない（Rust のエラーの文に入るファイルの場所など）
 cargo_home="${CARGO_HOME:-$HOME/.cargo}"

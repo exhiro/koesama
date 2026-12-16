@@ -4,7 +4,7 @@ import Foundation
 /// （プロジェクトのフォルダ、Python のパッケージ、識別子 `haas2me-app` は haas2me のまま。
 ///   識別子を変えると、設定と Mac の許可を引き継げなくなる）
 enum AppInfo {
-    static let name = "Kotodama"
+    static let name = "KoeSama"
 
     /// 版。.app のときは Info.plist（make-app.sh が pyproject.toml から写す）。ターミナルから動かしているときは nil
     static var version: String? {

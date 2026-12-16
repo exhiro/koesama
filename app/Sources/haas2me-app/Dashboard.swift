@@ -174,7 +174,7 @@ struct ScribeCard: View {
                         .font(.system(size: DashFont.size(24), weight: .bold, design: .rounded)).monospacedDigit()
                     Text("（約\(Int((dollars * Self.yenPerDollar).rounded()))円）").font(DashFont.callout).foregroundStyle(.secondary)
                 }
-                Text("Kotodama はこの Mac の中で動くので 0円").font(DashFont.caption).foregroundStyle(DashColor.heat)
+                Text("KoeSama はこの Mac の中で動くので 0円").font(DashFont.caption).foregroundStyle(DashColor.heat)
             }
             Spacer(minLength: 8)
             Text("話した時間 \(Show.duration(seconds))\n$\(String(format: "%.2f", Self.dollarsPerHour))/時間・1ドル\(Int(Self.yenPerDollar))円で計算\n整えの LLM の代金は含まない")

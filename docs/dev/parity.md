@@ -5,7 +5,7 @@
 Swift のエンジンが、Python 版（`src/haas2me/`）と同じ結果を出すかの確認の仕組み。
 
 - 正解は Python 版で作成（`engine/parity/*.py`）
-- Swift 版の `kotodama-engine parity-*` で、その正解と比較
+- Swift 版の `koesama-engine parity-*` で、その正解と比較
 - 一致すれば終了コード 0、違いがあれば 1
 - 材料は手元の録音の記録（`data/`）。**正解のファイルには記録の文章が入るため、リポジトリの外に置く**
 - Python は `.venv/bin/python -I` で実行

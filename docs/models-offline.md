@@ -8,11 +8,11 @@
 ## 手順
 
 1. 使うモデルの表のファイルを、**すべて**取る（ファイル名のリンクから取得可）
-2. Finder の「移動」→「フォルダへ移動…」に `~/Library/Application Support/Kotodama/models/` と入れて開く
-   - 無ければ、一度 Kotodama を起動すると作成
+2. Finder の「移動」→「フォルダへ移動…」に `~/Library/Application Support/KoeSama/models/` と入れて開く
+   - 無ければ、一度 KoeSama を起動すると作成
 3. 表の「置き場所」のフォルダを作り、取ったファイルをそのまま入れる（名前は変えない）
 4. 中身を確かめる（任意）: そのフォルダで `shasum -a 256 *` を実行し、表の SHA-256 と同じか見る
-5. メインの窓（「Kotodama を開く…」）→「音声とモデル」を開き直すと、取得済みになり読み込み
+5. メインの窓（「KoeSama を開く…」）→「音声とモデル」を開き直すと、取得済みになり読み込み
 
 - 版は下の表のとおりに固定。Hugging Face の最新版とは中身が違う場合あり。必ず表のリンク（版つき）から取る
 - ファイルの大きさがすべて表と同じなら、アプリ側で「取得済み」と判定
@@ -23,7 +23,7 @@
 
 - 取得元: https://huggingface.co/exhiro/Haas-ja-v1.0-mlx （版 `2ccbac1af332312f91c567c0db23173ca0608fdb`）。
   公式の重み（[third-intelligence/Haas-ja-v1.0](https://huggingface.co/third-intelligence/Haas-ja-v1.0)、Apache-2.0）を MLX 形式に変換したもの
-- 置き場所: `~/Library/Application Support/Kotodama/models/Haas-ja-v1.0-mlx/`
+- 置き場所: `~/Library/Application Support/KoeSama/models/Haas-ja-v1.0-mlx/`
 - 合計: 1.23 GB
 
 | ファイル | 大きさ | SHA-256 |
@@ -37,7 +37,7 @@
 <details><summary>ターミナルで取得する場合</summary>
 
 ```sh
-dir="$HOME/Library/Application Support/Kotodama/models/Haas-ja-v1.0-mlx"
+dir="$HOME/Library/Application Support/KoeSama/models/Haas-ja-v1.0-mlx"
 mkdir -p "$dir" && cd "$dir"
 curl -fL -o config.json https://huggingface.co/exhiro/Haas-ja-v1.0-mlx/resolve/2ccbac1af332312f91c567c0db23173ca0608fdb/config.json
 curl -fL -o model.safetensors https://huggingface.co/exhiro/Haas-ja-v1.0-mlx/resolve/2ccbac1af332312f91c567c0db23173ca0608fdb/model.safetensors
@@ -52,7 +52,7 @@ shasum -a 256 *
 ## Gemma 4 E2B（軽い。メモリ 8GB の Mac 向け）
 
 - 取得元: https://huggingface.co/mlx-community/gemma-4-e2b-it-4bit （版 `238767527555cb75a05732a84dff5d6ba0dd6809`）
-- 置き場所: `~/Library/Application Support/Kotodama/models/llm/gemma-4-e2b-it-4bit/`
+- 置き場所: `~/Library/Application Support/KoeSama/models/llm/gemma-4-e2b-it-4bit/`
 - 合計: 3.58 GB
 
 | ファイル | 大きさ | SHA-256 |
@@ -69,7 +69,7 @@ shasum -a 256 *
 <details><summary>ターミナルで取得する場合</summary>
 
 ```sh
-dir="$HOME/Library/Application Support/Kotodama/models/llm/gemma-4-e2b-it-4bit"
+dir="$HOME/Library/Application Support/KoeSama/models/llm/gemma-4-e2b-it-4bit"
 mkdir -p "$dir" && cd "$dir"
 curl -fL -o chat_template.jinja https://huggingface.co/mlx-community/gemma-4-e2b-it-4bit/resolve/238767527555cb75a05732a84dff5d6ba0dd6809/chat_template.jinja
 curl -fL -o config.json https://huggingface.co/mlx-community/gemma-4-e2b-it-4bit/resolve/238767527555cb75a05732a84dff5d6ba0dd6809/config.json
@@ -87,7 +87,7 @@ shasum -a 256 *   # 上の表の SHA-256 と同じになること
 ## Gemma 4 E4B（標準。16GB 向け）
 
 - 取得元: https://huggingface.co/mlx-community/gemma-4-e4b-it-4bit （版 `475b9088d29754a3379866cf5aeb6b41acd313c2`）
-- 置き場所: `~/Library/Application Support/Kotodama/models/llm/gemma-4-e4b-it-4bit/`
+- 置き場所: `~/Library/Application Support/KoeSama/models/llm/gemma-4-e4b-it-4bit/`
 - 合計: 5.18 GB
 
 | ファイル | 大きさ | SHA-256 |
@@ -104,7 +104,7 @@ shasum -a 256 *   # 上の表の SHA-256 と同じになること
 <details><summary>ターミナルで取得する場合</summary>
 
 ```sh
-dir="$HOME/Library/Application Support/Kotodama/models/llm/gemma-4-e4b-it-4bit"
+dir="$HOME/Library/Application Support/KoeSama/models/llm/gemma-4-e4b-it-4bit"
 mkdir -p "$dir" && cd "$dir"
 curl -fL -o chat_template.jinja https://huggingface.co/mlx-community/gemma-4-e4b-it-4bit/resolve/475b9088d29754a3379866cf5aeb6b41acd313c2/chat_template.jinja
 curl -fL -o config.json https://huggingface.co/mlx-community/gemma-4-e4b-it-4bit/resolve/475b9088d29754a3379866cf5aeb6b41acd313c2/config.json
@@ -122,7 +122,7 @@ shasum -a 256 *   # 上の表の SHA-256 と同じになること
 ## Gemma 4 12B（高品質。24GB 以上向け）
 
 - 取得元: https://huggingface.co/mlx-community/gemma-4-12B-it-4bit （版 `73bcf09092aa277861d5a191b989b666f7f32e8f`）
-- 置き場所: `~/Library/Application Support/Kotodama/models/llm/gemma-4-12B-it-4bit/`
+- 置き場所: `~/Library/Application Support/KoeSama/models/llm/gemma-4-12B-it-4bit/`
 - 合計: 6.77 GB
 
 | ファイル | 大きさ | SHA-256 |
@@ -140,7 +140,7 @@ shasum -a 256 *   # 上の表の SHA-256 と同じになること
 <details><summary>ターミナルで取得する場合</summary>
 
 ```sh
-dir="$HOME/Library/Application Support/Kotodama/models/llm/gemma-4-12B-it-4bit"
+dir="$HOME/Library/Application Support/KoeSama/models/llm/gemma-4-12B-it-4bit"
 mkdir -p "$dir" && cd "$dir"
 curl -fL -o chat_template.jinja https://huggingface.co/mlx-community/gemma-4-12B-it-4bit/resolve/73bcf09092aa277861d5a191b989b666f7f32e8f/chat_template.jinja
 curl -fL -o config.json https://huggingface.co/mlx-community/gemma-4-12B-it-4bit/resolve/73bcf09092aa277861d5a191b989b666f7f32e8f/config.json
@@ -159,7 +159,7 @@ shasum -a 256 *   # 上の表の SHA-256 と同じになること
 ## Parakeet TDT 0.6B v2（英語の音声認識）
 
 - 取得元: https://huggingface.co/mlx-community/parakeet-tdt-0.6b-v2 （版 `8ae155301e23d820d82aa60d24817c900e69e487`）
-- 置き場所: `~/Library/Application Support/Kotodama/models/parakeet-tdt-0.6b-v2-mlx/`
+- 置き場所: `~/Library/Application Support/KoeSama/models/parakeet-tdt-0.6b-v2-mlx/`
 - 合計: 2.47 GB
 
 | ファイル | 大きさ | SHA-256 |
@@ -173,7 +173,7 @@ shasum -a 256 *   # 上の表の SHA-256 と同じになること
 <details><summary>ターミナルで取得する場合</summary>
 
 ```sh
-dir="$HOME/Library/Application Support/Kotodama/models/parakeet-tdt-0.6b-v2-mlx"
+dir="$HOME/Library/Application Support/KoeSama/models/parakeet-tdt-0.6b-v2-mlx"
 mkdir -p "$dir" && cd "$dir"
 curl -fL -o config.json https://huggingface.co/mlx-community/parakeet-tdt-0.6b-v2/resolve/8ae155301e23d820d82aa60d24817c900e69e487/config.json
 curl -fL -o model.safetensors https://huggingface.co/mlx-community/parakeet-tdt-0.6b-v2/resolve/8ae155301e23d820d82aa60d24817c900e69e487/model.safetensors

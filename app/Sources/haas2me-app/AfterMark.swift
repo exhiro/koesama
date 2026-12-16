@@ -1,7 +1,7 @@
 import AppKit
 import QuartzCore
 
-/// 送った後の印（0.10.0）。入れた文章の終わりのそばに、小さな丸い印（「霊」の字）を少しの間出す（秒数と出す・出さないは設定で。最初は3秒）。
+/// 送った後の印（0.10.0）。入れた文章の終わりのそばに、小さな丸い印（「声」の字。0.16.0 まで「霊」）を少しの間出す（秒数と出す・出さないは設定で。最初は3秒）。
 /// 押すと、直前の文の操作（もう一度整える・コピー・入力・戻す）のメニュー。押しても前面のアプリは変わらない。
 /// マウスを乗せている間とメニューを開いている間は消えない。
 final class AfterMark {
@@ -121,7 +121,7 @@ private final class MarkView: NSView {
         disc.borderWidth = 0.5
         layer?.addSublayer(disc)
         let inset = size * 0.27
-        glyph.path = ReiGlyph.path(fonts: ReiGlyph.small, fitting: bounds.insetBy(dx: inset, dy: inset))
+        glyph.path = KoeGlyph.path(fitting: bounds.insetBy(dx: inset, dy: inset))
         glyph.fillColor = NSColor(white: 1, alpha: 0.9).cgColor
         glyph.frame = bounds
         layer?.addSublayer(glyph)

@@ -10,6 +10,7 @@ app/.build/
 .pytest_cache/
 # make-app.sh で作る生成物（中にこの Mac のパスが入る）
 haas2me.app/
+KoeSama.app/
 Kotodama.app/
 screen_words.txt
 # make-dist.sh で作る配布用の .app

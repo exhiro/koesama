@@ -216,7 +216,7 @@ final class SettingsModel: ObservableObject {
     var remoteTierName: String? { llmTier.hasPrefix("remote:") ? String(llmTier.dropFirst("remote:".count)) : nil }
 
     /// 説明書の「メモリの使用量と、減らす方法」（外部の LLM で整える前に読んでもらう）
-    static let memoryGuide = URL(string: "https://github.com/exhiro/kotodama/blob/main/docs/memory.md")!
+    static let memoryGuide = URL(string: "https://github.com/exhiro/koesama/blob/main/docs/memory.md")!
 
     /// 外部の LLM で整える時の注意（どこへ送るかで言い方を変える）
     func remoteTierWarning(_ tier: String?) -> String {
@@ -925,7 +925,7 @@ struct ScreenWordsTab: View {
                     }
                 }
             }
-            Text("ここにあるのは、Kotodama が自動で覚えた言葉です（画面に出ていて、あなたが実際に話した言葉と、入力の後にあなたが直した言葉）。Mac の外へは送信していません。覚えた言葉は、画面に出ていない時にも、聞き違いを直すのに使います。漢字の言葉は、文脈に合う時だけ使います。本の印を押して自分の単語帳に登録しておくと、音声入力の精度が上がる場合があります。")
+            Text("ここにあるのは、KoeSama が自動で覚えた言葉です（画面に出ていて、あなたが実際に話した言葉と、入力の後にあなたが直した言葉）。Mac の外へは送信していません。覚えた言葉は、画面に出ていない時にも、聞き違いを直すのに使います。漢字の言葉は、文脈に合う時だけ使います。本の印を押して自分の単語帳に登録しておくと、音声入力の精度が上がる場合があります。")
                 .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, 24).padding(.bottom, 20)
@@ -1134,6 +1134,8 @@ struct AboutTab: View {
              url: "https://github.com/snakers4/silero-vad"),
     ]
     private let software = [
+        Item(name: "Klee One", role: "アイコンと印の「声さま」の書体（同梱）", by: "Fontworks", license: "SIL OFL 1.1",
+             url: "https://github.com/fontworks-fonts/Klee"),
         Item(name: "MLX / mlx-lm", role: "モデルを動かす土台", by: "Apple", license: "MIT",
              url: "https://github.com/ml-explore/mlx"),
         Item(name: "haas-ja-local", role: "音声認識の実行と変換", by: "basyauma-tech", license: "Apache-2.0",

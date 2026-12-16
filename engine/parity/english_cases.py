@@ -1,4 +1,4 @@
-"""Python のエンジンの英語の認識（Parakeet）の答えを作る。Swift の `kotodama-engine parity-english` が同じ答えになるかを比べる。
+"""Python のエンジンの英語の認識（Parakeet）の答えを作る。Swift の `koesama-engine parity-english` が同じ答えになるかを比べる。
 
   .venv/bin/python -I engine/parity/english_cases.py <置き場> [日本語の録音の本数]
 

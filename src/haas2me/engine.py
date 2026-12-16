@@ -17,10 +17,10 @@ from haas2me.boost import BoostTree, build_tree, decode_dual, guarded, has_speec
 
 ROOT = Path(__file__).resolve().parents[2]  # ソースの置き場（開発用。配るアプリの中では意味を持たない）
 # 利用者のデータの置き場（単語帳、指示、記録、取得したモデル）。配るアプリは
-# ~/Library/Application Support/Kotodama/ を KOTODAMA_HOME で渡す。無ければ開発フォルダ（uv run のとき）
-HOME = Path(os.environ["KOTODAMA_HOME"]) if os.environ.get("KOTODAMA_HOME") else ROOT
+# ~/Library/Application Support/KoeSama/ を KOESAMA_HOME で渡す。無ければ開発フォルダ（uv run のとき）
+HOME = Path(os.environ["KOESAMA_HOME"]) if os.environ.get("KOESAMA_HOME") else ROOT
 # アプリに同梱したモデルの置き場（読むだけ）。日本語の認識モデルだけを入れる
-BUNDLED_MODELS = Path(os.environ["KOTODAMA_BUNDLED_MODELS"]) if os.environ.get("KOTODAMA_BUNDLED_MODELS") else None
+BUNDLED_MODELS = Path(os.environ["KOESAMA_BUNDLED_MODELS"]) if os.environ.get("KOESAMA_BUNDLED_MODELS") else None
 
 
 def model_path(name: str) -> Path:

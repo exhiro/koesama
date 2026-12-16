@@ -1,6 +1,6 @@
 import Foundation
 
-/// 認識エンジン（Swift、`kotodama-engine serve`。engine/）を子プロセスとして起動し、標準入出力で1行1JSONをやりとりする。
+/// 認識エンジン（Swift、`koesama-engine serve`。engine/）を子プロセスとして起動し、標準入出力で1行1JSONをやりとりする。
 /// 取り決めは src/haas2me/serve.py の冒頭を参照。
 final class EngineProcess {
     enum Message {
@@ -39,7 +39,7 @@ final class EngineProcess {
     var onExit: ((Int32) -> Void)?
 
     /// 開発の形で使う、作ったエンジン（./engine/build.sh）
-    static func developmentEngine(_ root: URL) -> URL { root.appendingPathComponent("engine/.build/release/kotodama-engine") }
+    static func developmentEngine(_ root: URL) -> URL { root.appendingPathComponent("engine/.build/release/koesama-engine") }
 
     /// プロジェクトのフォルダ（作ったエンジンがある所）を探す。
     /// 環境変数 HAAS2ME_ROOT、アプリ（.app）に書き込まれた場所、なければ実行ファイルと現在のフォルダから上へたどる。
@@ -75,23 +75,23 @@ final class EngineProcess {
     static func configure(_ process: Process, places: Places, command: String, arguments: [String]) {
         if let engine = places.engine {
             // 配る形: 同梱のエンジン。部品（mlx.metallib と読みの辞書）はエンジンの隣にある
-            process.executableURL = engine.appendingPathComponent("kotodama-engine")
+            process.executableURL = engine.appendingPathComponent("koesama-engine")
             process.arguments = [command] + arguments
             // 環境は必要な分だけ渡す（DYLD_* などを受け継がない）
             let inherited = ProcessInfo.processInfo.environment
             var environment: [String: String] = [
                 "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
                 "LANG": "ja_JP.UTF-8",
-                "KOTODAMA_HOME": places.home.path,
+                "KOESAMA_HOME": places.home.path,
             ]
-            if let models = places.bundledModels { environment["KOTODAMA_BUNDLED_MODELS"] = models.path }
+            if let models = places.bundledModels { environment["KOESAMA_BUNDLED_MODELS"] = models.path }
             for key in ["HOME", "USER", "LOGNAME", "TMPDIR"] { environment[key] = inherited[key] }
             process.environment = environment
         } else if let root = places.projectRoot {
             process.executableURL = developmentEngine(root)
             process.arguments = [command, "--resources", root.appendingPathComponent("engine/.deps").path] + arguments
             var environment = ProcessInfo.processInfo.environment
-            environment["KOTODAMA_HOME"] = places.home.path
+            environment["KOESAMA_HOME"] = places.home.path
             process.environment = environment
         }
         process.currentDirectoryURL = places.home

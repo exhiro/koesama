@@ -9,6 +9,7 @@
 # - 読みの辞書 SudachiDict（full、Apache-2.0、Works Applications）: Python 版と同じ版。zip の中の辞書を SHA-256 で確かめる
 #   （.venv に同じものがあれば、取らずにそれを写す）
 # - 声かどうかの判定 Silero VAD（MIT）: ONNX を SHA-256 で確かめ、16kHz の重みだけ silero_vad_16k.bin に書き出す
+# - 書体 Klee One SemiBold（SIL OFL 1.1、Fontworks）: 「声さま」のアイコンと印の字。コミットを固定し SHA-256 で確かめる
 # - Sudachi（sudachi.rs）は cargo が engine/sudachi/Cargo.toml の rev で取る（ここでは取らない）
 # 通信するのはこのスクリプト（と cargo、SwiftPM の解決）の実行中だけ。できたアプリは通信しない。
 set -euo pipefail
@@ -35,20 +36,20 @@ fetch_repo mlx-swift-lm https://github.com/ml-explore/mlx-swift-lm.git 3.33.0 ca
 
 # mlx-swift: .metal をビルドしない（作り済みの mlx.metallib を使う）
 if ! grep -q '"mlx-generated/metal",' "$deps/mlx-swift/Package.swift"; then
-    perl -0pi -e 's|("vendor-README\.md",\n)|$1        "mlx-generated/metal",  // Kotodama: Metal のコンパイラが無くてもビルドできるように外す（tools/swift-deps.sh）\n|' "$deps/mlx-swift/Package.swift"
+    perl -0pi -e 's|("vendor-README\.md",\n)|$1        "mlx-generated/metal",  // KoeSama: Metal のコンパイラが無くてもビルドできるように外す（tools/swift-deps.sh）\n|' "$deps/mlx-swift/Package.swift"
     grep -q '"mlx-generated/metal",' "$deps/mlx-swift/Package.swift" || { echo "mlx-swift の Package.swift を書き換えられません" >&2; exit 1; }
 fi
 # Python の MLX（PyPI の配布版）と同じ作りにする。どれも、計算の結果を Python 版と最後の桁まで同じにするため（README の開発メモ）
 # - Metal の部品は作り置き（mlx.metallib）を使い、実行時に組み立てない（JIT の pow などは値が違った）
 # - C++ は -O3 と NDEBUG（SwiftPM のリリースは -Os）
 pkg="$deps/mlx-swift/Package.swift"
-if ! grep -q 'Kotodama: Python の配布版と同じく' "$pkg"; then
-    perl -0pi -e 's|        "mlx/mlx/backend/metal/nojit_kernels.cpp",\n|        "mlx/mlx/backend/metal/jit_kernels.cpp",  // Kotodama: Python の配布版と同じく、作り置きの部品（mlx.metallib）を使う（tools/swift-deps.sh）\n|' "$pkg"
+if ! grep -q 'KoeSama: Python の配布版と同じく' "$pkg"; then
+    perl -0pi -e 's|        "mlx/mlx/backend/metal/nojit_kernels.cpp",\n|        "mlx/mlx/backend/metal/jit_kernels.cpp",  // KoeSama: Python の配布版と同じく、作り置きの部品（mlx.metallib）を使う（tools/swift-deps.sh）\n|' "$pkg"
 fi
 if ! grep -q 'unsafeFlags(\["-O3"\])' "$pkg"; then
-    perl -0pi -e 's/(\.disableWarning\("shorten-64-to-32"\),\n)/$1        .unsafeFlags(["-O3"]),  \/\/ Kotodama: 速さ優先で作る（tools\/swift-deps.sh）\n        .define("NDEBUG"),  \/\/ Kotodama: リリース版の印（tools\/swift-deps.sh）\n/' "$pkg"
+    perl -0pi -e 's/(\.disableWarning\("shorten-64-to-32"\),\n)/$1        .unsafeFlags(["-O3"]),  \/\/ KoeSama: 速さ優先で作る（tools\/swift-deps.sh）\n        .define("NDEBUG"),  \/\/ KoeSama: リリース版の印（tools\/swift-deps.sh）\n/' "$pkg"
 fi
-for mark in 'Kotodama: Python の配布版と同じく' 'unsafeFlags(\["-O3"\])' 'define("NDEBUG")'; do
+for mark in 'KoeSama: Python の配布版と同じく' 'unsafeFlags(\["-O3"\])' 'define("NDEBUG")'; do
     grep -q "$mark" "$pkg" || { echo "mlx-swift の Package.swift を書き換えられません（$mark）" >&2; exit 1; }
 done
 # mlx-swift-lm: 上の mlx-swift を使う
@@ -112,5 +113,19 @@ else
     [[ "$(shasum -a 256 "$silero_dir/silero_vad_16k.bin" | cut -d' ' -f1)" == 1a432ac4e87b3fb18b0dc924daf40150f674e591f264bfadca2c70f015e37a02 ]] || { echo "silero_vad_16k.bin の SHA-256 が違います" >&2; rm -rf "$silero_dir"; exit 1; }
     rm -f "$silero_dir/silero_vad.onnx"
     echo "Silero VAD: v6.3"
+fi
+# 「声さま」の字の書体 Klee One SemiBold（SIL OFL 1.1、Fontworks、fontworks-fonts/Klee）: アプリのアイコン、メニューバー、送った後の印、案内の印に使う
+# macOS 付属の「クレー」は、配るアプリのアイコンやロゴへの使用がはっきりしないので、同じ書体の公開版を使う（0.16.0）
+font_dir="$deps/fonts"
+font_commit=8b0532731b63ad8a445ca341d8d7d941079b83ab
+if [[ -f "$font_dir/KleeOne-SemiBold.ttf" ]] && [[ "$(shasum -a 256 "$font_dir/KleeOne-SemiBold.ttf" | cut -d' ' -f1)" == 9dbb25466c575f6dc8768a28845798f67fa5d47a5d20a6408c30c58d700a1044 ]]; then
+    echo "Klee One: そのまま使います"
+else
+    rm -rf "$font_dir"; mkdir -p "$font_dir"
+    curl -fsSL --proto '=https' -o "$font_dir/KleeOne-SemiBold.ttf" "https://raw.githubusercontent.com/fontworks-fonts/Klee/$font_commit/fonts/ttf/KleeOne-SemiBold.ttf"
+    [[ "$(shasum -a 256 "$font_dir/KleeOne-SemiBold.ttf" | cut -d' ' -f1)" == 9dbb25466c575f6dc8768a28845798f67fa5d47a5d20a6408c30c58d700a1044 ]] || { echo "Klee One の SHA-256 が違います" >&2; rm -rf "$font_dir"; exit 1; }
+    curl -fsSL --proto '=https' -o "$font_dir/OFL.txt" "https://raw.githubusercontent.com/fontworks-fonts/Klee/$font_commit/OFL.txt"
+    [[ "$(shasum -a 256 "$font_dir/OFL.txt" | cut -d' ' -f1)" == e376b0df8e8a2345a9533db6f0a5333a1107975569ad9d1973a7ee557161ca38 ]] || { echo "Klee One の OFL.txt の SHA-256 が違います" >&2; rm -rf "$font_dir"; exit 1; }
+    echo "Klee One: SemiBold"
 fi
 echo "できました: $deps"

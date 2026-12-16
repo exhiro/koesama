@@ -23,7 +23,7 @@
 
 ## 置き場所
 
-Kotodama が置くものは、ほぼ全部 `~/Library/Application Support/Kotodama/` の中。
+KoeSama が置くものは、ほぼ全部 `~/Library/Application Support/KoeSama/` の中。
 
 | 中身 | 場所（上のフォルダの中） |
 |---|---|
@@ -35,7 +35,7 @@ Kotodama が置くものは、ほぼ全部 `~/Library/Application Support/Kotoda
 | 入力の履歴（最初からオン） | `history/` |
 | ファイルの書き起こし | `transcripts/` |
 | 録音と認識結果（保存をオンにした時だけ） | `data/` |
-| ログ | `Logs/kotodama.log` |
+| ログ | `Logs/koesama.log` |
 
 - 設定（キーの選択など）は、Mac のふつうの設定の置き場所（`~/Library/Preferences/`）
 - API キーは Mac のキーチェーン
@@ -44,7 +44,7 @@ Kotodama が置くものは、ほぼ全部 `~/Library/Application Support/Kotoda
 ## 入力の履歴
 
 - 最初からオン。設定 →「データと診断」→「履歴を残す」でオフ可
-- 置き場所: `~/Library/Application Support/Kotodama/history/YYYY-MM.jsonl`（月ごと）
+- 置き場所: `~/Library/Application Support/KoeSama/history/YYYY-MM.jsonl`（月ごと）
 - 入力した文章、整える前の文章、入力先のアプリ、話した長さ など
 - この Mac の中のみ。送信なし
 - ダッシュボードと統計は、この履歴から計算
@@ -65,16 +65,16 @@ Kotodama が置くものは、ほぼ全部 `~/Library/Application Support/Kotoda
 
 ## ログ
 
-- `Logs/kotodama.log`。動きの記録（キーを押した、入力先、かかった時間 など）
+- `Logs/koesama.log`。動きの記録（キーを押した、入力先、かかった時間 など）
 - 認識した文章がログに入るのは、録音の保存がオンの時のみ。オフの時は文字数のみ
 - 5MB を超えたら作り直し
 - 録音の保存をオフにした時と、「今すぐ全部消す」を押した時に、ログを空に
 
 ## 取り除く
 
-メインの窓（メニューの「Kotodama を開く…」）→「音声とモデル」→「Kotodama を Mac から取り除く…」。確認の窓で「取り除く」を押すと、次のものを削除し、アプリをゴミ箱に入れて終了。
+メインの窓（メニューの「KoeSama を開く…」）→「音声とモデル」→「KoeSama を Mac から取り除く…」。確認の窓で「取り除く」を押すと、次のものを削除し、アプリをゴミ箱に入れて終了。
 
-- `~/Library/Application Support/Kotodama/`（モデル、単語帳、指示、覚えた言葉、履歴、記録、ログ）
+- `~/Library/Application Support/KoeSama/`（モデル、単語帳、指示、覚えた言葉、履歴、記録、ログ）
 - 設定、キーチェーンの API キー、ログイン時の自動起動
 - マイクとアクセシビリティの許可の記録
 - キャッシュなどの小さなファイル
@@ -84,5 +84,5 @@ Kotodama が置くものは、ほぼ全部 `~/Library/Application Support/Kotoda
 ### アプリだけをゴミ箱に入れた時
 
 - 上のフォルダは残ったまま（モデルで数GB〜十数GB）
-- Finder の「フォルダへ移動…」で `~/Library/Application Support/Kotodama` を開き、フォルダごとゴミ箱に入れる
-- システム設定の「プライバシーとセキュリティ」に Kotodama が残っていたら、「−」で外す
+- Finder の「フォルダへ移動…」で `~/Library/Application Support/KoeSama` を開き、フォルダごとゴミ箱に入れる
+- システム設定の「プライバシーとセキュリティ」に KoeSama が残っていたら、「−」で外す

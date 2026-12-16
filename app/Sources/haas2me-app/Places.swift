@@ -1,10 +1,10 @@
 import Foundation
 
 /// 置き場所。2つの形がある。
-/// - 配る形: .app の中（Contents/Resources/engine）にエンジン（kotodama-engine と部品）、Contents/Resources/models に日本語の認識モデルがある。
-///   利用者のデータ（単語帳、指示、記録、取得したモデル）は ~/Library/Application Support/Kotodama/ に置く
+/// - 配る形: .app の中（Contents/Resources/engine）にエンジン（koesama-engine と部品）、Contents/Resources/models に日本語の認識モデルがある。
+///   利用者のデータ（単語帳、指示、記録、取得したモデル）は ~/Library/Application Support/KoeSama/ に置く
 /// - 開発の形: プロジェクトのフォルダの .venv を使い、データもそのフォルダに置く（make-app.sh で作った .app と、ターミナルから）
-/// ログはどちらも ~/Library/Application Support/Kotodama/Logs/ に書く。
+/// ログはどちらも ~/Library/Application Support/KoeSama/Logs/ に書く。
 struct Places {
     enum Kind { case bundled, development }
 
@@ -17,13 +17,13 @@ struct Places {
     let engine: URL?
     let bundledModels: URL?
 
-    /// ~/Library/Application Support/Kotodama
+    /// ~/Library/Application Support/KoeSama
     static var support: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Kotodama", isDirectory: true)
+            .appendingPathComponent("KoeSama", isDirectory: true)
     }
     static var logs: URL { support.appendingPathComponent("Logs", isDirectory: true) }
-    static var logFile: URL { logs.appendingPathComponent("kotodama.log") }
+    static var logFile: URL { logs.appendingPathComponent("koesama.log") }
     /// 0.3.1 まで使っていたログ（認識結果が残っていることがある）
     static var legacyLogFile: URL {
         FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/haas2me.log")
@@ -41,7 +41,7 @@ struct Places {
 
     static func find() -> Places? {
         let resources = Bundle.main.resourceURL
-        if let resources, FileManager.default.fileExists(atPath: resources.appendingPathComponent("engine/kotodama-engine").path) {
+        if let resources, FileManager.default.fileExists(atPath: resources.appendingPathComponent("engine/koesama-engine").path) {
             // 配る形: 同梱のものだけを使い、環境変数や周りのフォルダは見ない（よそから差し替えられないように）
             makePrivateFolder(support)
             return Places(

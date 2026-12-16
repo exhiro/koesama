@@ -621,7 +621,7 @@ final class OnboardingWindow: NSObject, NSWindowDelegate {
     }
 }
 
-/// ようこそ段の色の札: マウスを動かすと、光がカーソルを追い、光の玉と「霊」の印が少しだけその向きへ寄る（0.15.0）
+/// ようこそ段の色の札: マウスを動かすと、光がカーソルを追い、光の玉と「声」の印が少しだけその向きへ寄る（0.15.0）
 /// 利用者:「カーソルを動かしたらエフェクトが出る設計の方が、離脱が少ない」。「視差効果を減らす」の時は動かさない
 /// 動きの状態の入れ物（このビルド環境では @State が使えないため）
 private final class HoverState: ObservableObject {
@@ -660,11 +660,11 @@ struct WelcomeHero: View {
                     .transition(.opacity)
             }
             VStack(spacing: 12) {
-                // アプリの印（霊）を、すりガラスの丸に白で。カーソルの向きへ少し傾く
+                // アプリの印（声）を、すりガラスの丸に白で。カーソルの向きへ少し傾く
                 ZStack {
                     Circle().fill(Color.white.opacity(pointer == nil ? 0.18 : 0.24))
                     Circle().strokeBorder(Color.white.opacity(0.45), lineWidth: 1)
-                    ReiShape().fill(Color.white).frame(width: 46, height: 46)
+                    KoeShape().fill(Color.white).frame(width: 46, height: 46)
                 }
                 .frame(width: 88, height: 88)
                 .rotation3DEffect(.degrees(Double(lean.width) * 14), axis: (x: 0, y: 1, z: 0))
