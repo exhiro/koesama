@@ -197,6 +197,12 @@ if let index = arguments.firstIndex(of: "--onboardingcheck"), index + 1 < argume
         let out = URL(fileURLWithPath: "\(arguments[index + 1])-\(step.rawValue).png")
         ok = OnboardingWindow.snapshot(settings: settings, step: step, dark: false, out: out) && ok
     }
+    // 取得中のモデルの段（0.18.2: 札を足して窓からはみ出したので、取得中の形も描いて確かめる）
+    if let library = settings.library, let llm = ModelCatalog.downloadable.last(where: { $0.tier != nil }) {
+        library.previewDownloading([ModelCatalog.japanese.id, llm.id], progress: [0.37, 0.01])
+        let out = URL(fileURLWithPath: "\(arguments[index + 1])-models-busy.png")
+        ok = OnboardingWindow.snapshot(settings: settings, step: .models, dark: false, out: out) && ok
+    }
     try? FileManager.default.removeItem(at: home)
     exit(ok ? 0 : 1)
 }

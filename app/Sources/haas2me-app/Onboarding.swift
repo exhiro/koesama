@@ -512,11 +512,9 @@ private struct ModelsStep: View {
             }
             if library.isBusy {
                 // 0.18.2: 取得を待つ間も、「話してみる」の段と同じ札（満ちる「声」、光る帯、入れ替わるひとこと）
-                WarmUpCard(library: library, engineReady: model.engineReady)
-                    .frame(height: 128)
+                // 窓の高さに収まるよう、小さい形（字とモデルごとの行なし）。「やめる」も同じ行に
                 HStack(spacing: 10) {
-                    Text("「次へ」で進んでも取得は続きます").font(.footnote).foregroundStyle(.secondary)
-                    Spacer()
+                    WarmUpCard(library: library, engineReady: model.engineReady, compact: true)
                     Button("やめる") { library.cancel() }
                 }
             } else if total > 0 {

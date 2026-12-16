@@ -9,6 +9,8 @@ import SwiftUI
 struct WarmUpCard: View {
     @ObservedObject var library: ModelLibrary
     let engineReady: Bool
+    /// 小さい形（モデルの段用）: 字と、モデルごとの割合の行を出さない（行ごとの割合はモデルの一覧に出ている）
+    var compact = false
     @StateObject private var state = WarmUpState()  // このビルド環境では @State が使えないため
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -51,7 +53,7 @@ struct WarmUpCard: View {
 
     var body: some View {
         HStack(spacing: 18) {
-            glyph.frame(width: 62, height: 62)
+            if !compact { glyph.frame(width: 62, height: 62) }
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(title)
@@ -61,13 +63,13 @@ struct WarmUpCard: View {
                     Spacer(minLength: 8)
                     if phase == .download {
                         Text("\(Int((state.shown * 100).rounded(.down)))%")
-                            .font(.system(size: 26, weight: .bold, design: .rounded))
+                            .font(.system(size: compact ? 20 : 26, weight: .bold, design: .rounded))
                             .monospacedDigit()
                             .contentTransition(.numericText(value: state.shown))
                     }
                 }
                 bar.frame(height: 10)
-                if phase == .download {
+                if phase == .download, !compact {
                     // モデルごとの割合（同時に取得しているので、両方を並べる）
                     HStack(spacing: 12) {
                         ForEach(specs, id: \.id) { spec in
@@ -82,16 +84,19 @@ struct WarmUpCard: View {
                     .font(.caption.weight(.medium))
                     .monospacedDigit()
                     .lineLimit(1)
+                    .transaction { $0.animation = nil }
                 }
+                // 数字は毎回すぐ書き換える（動きを付けると、前の数字と重なって二重に見えた）
                 Text(detail)
                     .font(.caption)
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
+                    .transaction { $0.animation = nil }
             }
         }
-        .padding(16)
-        .frame(minHeight: 128)
+        .padding(compact ? 12 : 16)
+        .frame(minHeight: compact ? 0 : 128)
         .background(RoundedRectangle(cornerRadius: 14).fill(Self.deep.opacity(0.09)))
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(Self.deep.opacity(0.3)))
         .onAppear { state.start(progress: library.batchProgress) }
@@ -144,7 +149,7 @@ struct WarmUpCard: View {
             let fill: Double = phase == .download ? state.shown : 1
             let pulse = phase == .loading && !reduceMotion ? 0.72 + 0.28 * (0.5 + 0.5 * sin(t * 2.6)) : 1
             ZStack {
-                KoeShape().fill(Color.secondary.opacity(0.18))
+                KoeShape().fill(Self.leaf.opacity(0.22))  // まだ満ちていない所（暗い表示でも字の形が見えるように、灰色でなく若草の薄い色）
                 KoeShape()
                     .fill(LinearGradient(colors: [Self.leaf, Self.deep], startPoint: .top, endPoint: .bottom))
                     .opacity(pulse)
