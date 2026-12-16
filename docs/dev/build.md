@@ -97,10 +97,12 @@ hf download mlx-community/gemma-4-e4b-it-4bit --local-dir models/llm/gemma-4-e4b
 
 ## 配る
 
-1. `./app/make-dist.sh`
-2. `ditto -c -k --keepParent dist/KoeSama.app KoeSama.zip`（署名を壊さずに圧縮）
-3. `shasum -a 256 KoeSama.zip` を、リリースの説明に記載
-4. GitHub の Releases に `KoeSama.zip` をアップロード
+1. `KOESAMA_SIGN_ID="Developer ID Application: 名前 (TEAMID)" ./app/make-dist.sh`（hardened runtime と時刻の印つき）
+2. `ditto -c -k --keepParent dist/KoeSama.app submit.zip`（署名を壊さずに圧縮）
+3. `xcrun notarytool submit submit.zip --keychain-profile <名前> --wait`（公証。資格は先に `notarytool store-credentials` でキーチェーンへ）
+4. `xcrun stapler staple dist/KoeSama.app`（公証の結果を綴じる）
+5. `ditto -c -k --keepParent dist/KoeSama.app KoeSama.zip` を作り直し、`shasum -a 256 KoeSama.zip` をリリースの説明に記載
+6. GitHub の Releases に `KoeSama.zip` をアップロード
 
-- 2026/12/15 時点（0.8.7）で公証なし（理由: Apple の有料の開発者登録が必要なため）。利用者は [入れ方](../install.md#公証していないアプリの開き方) の手順で開く
-- 毎回同じ自作の証明書で署名すれば、利用者の Mac で許可を引き継ぎ
+- 0.17.0（2026/12/16）から Developer ID で署名し、公証して配布。0.16.0 までは自作の証明書で、公証なし
+- 毎回同じ Developer ID で署名すれば、利用者の Mac で許可を引き継ぎ

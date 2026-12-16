@@ -12,8 +12,7 @@ Mac の中だけで動作する、日本語の音声入力アプリ。旧名 Kot
 
 [Releases](https://github.com/exhiro/koesama/releases) から `KoeSama.zip` を取得。
 
-> **Apple の公証なし。** 初めて開く時に「開発元を確認できない」と出て停止。
-> 開き方は説明書の[入れ方](docs/install.md#公証していないアプリの開き方)。気になる場合は、下の手順で自分でビルド可。
+- Apple の Developer ID で署名、公証済み（0.17.0 から）。ダウンロードしてそのまま開ける
 
 - 開発中のソフトウェア
 
@@ -85,7 +84,7 @@ hf download mlx-community/gemma-4-e4b-it-4bit --local-dir models/llm/gemma-4-e4b
 - テスト: `uv run pytest`
 - 配る形と開発の形の同時起動は禁止（録音と入力が二重になるため）
 - 作り直すたびの許可の取り直しを避ける、自分用の証明書: `./app/make-cert.sh`
-- 配る時の署名: `KOESAMA_SIGN_ID="Developer ID Application: …" ./app/make-dist.sh`、そのあと Apple の公証
+- 配る時の署名: `KOESAMA_SIGN_ID="Developer ID Application: …" ./app/make-dist.sh`、そのあと Apple の公証（[ビルド](docs/dev/build.md#配る)）
 
 ## ライセンス
 
