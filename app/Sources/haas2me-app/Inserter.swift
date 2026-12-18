@@ -26,11 +26,11 @@ enum Inserter {
         guard !IsSecureEventInputEnabled() else { throw Failure.secureInput }
     }
 
-    private static func post(virtualKey: CGKeyCode, unicode: [UniChar]? = nil) {
+    private static func post(virtualKey: CGKeyCode, unicode: [UniChar]? = nil, flags: CGEventFlags = []) {
         let source = CGEventSource(stateID: .combinedSessionState)
         for keyDown in [true, false] {
             guard let event = CGEvent(keyboardEventSource: source, virtualKey: virtualKey, keyDown: keyDown) else { continue }
-            event.flags = []
+            event.flags = flags
             event.setIntegerValueField(.eventSourceUserData, value: marker)
             if let unicode { event.keyboardSetUnicodeString(stringLength: unicode.count, unicodeString: unicode) }
             event.post(tap: .cgSessionEventTap)
@@ -62,13 +62,58 @@ enum Inserter {
         return String(out)
     }
 
+    /// 画面共有・リモートデスクトップのアプリ（0.20.2。利用者:「画面共有で接続したリモートの Mac に文字が送れない。これはまずい」）。
+    /// これらは手元のキーを「キーの番号」で向こうへ送る。こちらは番号 0 に文字を載せて打っているので、向こうには届かない
+    /// （届いても「a」になる）。→ クリップボードに置いて ⌘V を送る。向こうのクリップボードへは、アプリの「共有クリップボード」で渡る
+    static let remoteDesktops: Set<String> = [
+        "com.apple.ScreenSharing",  // macOS の「画面共有」
+        "com.microsoft.rdc.macos",  // Windows App（旧 Microsoft Remote Desktop）
+        "com.edovia.screens.mac", "com.edovia.screens5.mac",  // Screens
+        "com.p5sys.jump.mac.viewer",  // Jump Desktop
+        "com.realvnc.vncviewer",  // RealVNC Viewer
+        "com.teamviewer.TeamViewer",
+        "com.philandro.anydesk",
+    ]
+
+    static func isRemoteDesktop(_ bundleID: String?) -> Bool { bundleID.map(remoteDesktops.contains) ?? false }
+
+    /// リモートの画面へ: クリップボードに置き、向こうへ渡るのを少し待って ⌘V。少し後に、前のクリップボードの中身へ戻す。
+    /// 「一時的・秘密」の印は付けない（付けると、共有クリップボードで向こうへ渡らないことがある）
+    private static func paste(_ text: String) {
+        let board = NSPasteboard.general
+        let saved: [[(NSPasteboard.PasteboardType, Data)]] = (board.pasteboardItems ?? []).map { item in
+            item.types.compactMap { type in item.data(forType: type).map { (type, $0) } }
+        }
+        board.clearContents()
+        board.setString(text, forType: .string)
+        let mine = board.changeCount
+        usleep(450_000)  // 画面共有が、手元のクリップボードの変化を向こうへ送るのを待つ
+        post(virtualKey: 9, flags: .maskCommand)  // ⌘V
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+            // 間にほかで書き換えられていたら、戻さない
+            guard board.changeCount == mine, !saved.isEmpty else { return }
+            board.clearContents()
+            board.writeObjects(saved.map { pairs in
+                let item = NSPasteboardItem()
+                for (type, data) in pairs { item.setData(data, forType: type) }
+                return item
+            })
+        }
+    }
+
     /// 文字をそのまま送る（キーコードではなく文字を載せるので、日本語入力がオンでも変換は挟まらない）。
+    /// 画面共有などのリモートの画面へは、クリップボードと ⌘V で送る（0.20.2）。
     /// 制御文字を取り除いた、実際に送った文章を返す。
     @discardableResult
     static func type(_ raw: String) throws -> String {
-        let text = sanitize(raw, bundleID: NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
+        let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        let text = sanitize(raw, bundleID: front)
         guard !text.isEmpty else { return text }
         try check()
+        if isRemoteDesktop(front) {
+            paste(text)
+            return text
+        }
         let units = Array(text.utf16)
         var index = 0
         while index < units.count {
@@ -162,6 +207,8 @@ enum Inserter {
             }
             return .unknown("\(name): 部品が取れない \(error.rawValue)")
         }
+        // 画面共有などは、向こうの入力欄を教えてくれない。入力先ありとして送る（0.20.2）
+        if isRemoteDesktop(front.bundleIdentifier) { return .text("\(name): リモートの画面") }
         let element = focused as! AXUIElement
         let role = copy(element, kAXRoleAttribute).1 as? String ?? "?"
         if textRoles.contains(role) { return .text("\(name): \(role)") }
