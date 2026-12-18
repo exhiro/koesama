@@ -88,7 +88,7 @@ enum Inserter {
         board.setString(text, forType: .string)
         let mine = board.changeCount
         usleep(450_000)  // 画面共有が、手元のクリップボードの変化を向こうへ送るのを待つ
-        post(virtualKey: 9, flags: .maskCommand)  // ⌘V
+        pressCommandV()
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
             // 間にほかで書き換えられていたら、戻さない
             guard board.changeCount == mine, !saved.isEmpty else { return }
@@ -99,6 +99,24 @@ enum Inserter {
                 return item
             })
         }
+    }
+
+    /// ⌘V を、⌘ キーそのものの押し下げ・離しも含めて送る（0.20.3）。
+    /// 0.20.2 は V のキーに「⌘ 付き」の印だけ付けていたが、画面共有は ⌘ キーが押された知らせ（flagsChanged）を見て
+    /// 向こうへ ⌘ を送るので、向こうには ⌘ なしの「v」が入った（利用者の画面の録画で確認）
+    private static func pressCommandV() {
+        let source = CGEventSource(stateID: .combinedSessionState)
+        func send(_ key: CGKeyCode, down: Bool, flags: CGEventFlags) {
+            guard let event = CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: down) else { return }
+            event.flags = flags
+            event.setIntegerValueField(.eventSourceUserData, value: marker)
+            event.post(tap: .cgSessionEventTap)
+            usleep(25_000)  // 画面共有が1つずつ拾えるよう、少し間を空ける
+        }
+        send(55, down: true, flags: .maskCommand)  // 左 ⌘ を押す
+        send(9, down: true, flags: .maskCommand)  // V
+        send(9, down: false, flags: .maskCommand)
+        send(55, down: false, flags: [])  // ⌘ を離す
     }
 
     /// 文字をそのまま送る（キーコードではなく文字を載せるので、日本語入力がオンでも変換は挟まらない）。
