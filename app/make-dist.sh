@@ -60,6 +60,7 @@ cat > "$contents/Info.plist" <<PLIST
     <key>LSArchitecturePriority</key><array><string>arm64</string></array>
     <key>LSUIElement</key><true/>
     <key>NSMicrophoneUsageDescription</key><string>話した言葉を文字にするために、マイクを使います。音声はこの Mac の外へ送りません。</string>
+    <key>NSAudioCaptureUsageDescription</key><string>会議や面談を録音する時に、相手の声（この Mac から出る音）を録ります。音声はこの Mac の外へ送りません。</string>
     <key>NSHumanReadableCopyright</key><string>Apache License 2.0</string>
 </dict>
 </plist>

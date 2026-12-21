@@ -98,6 +98,43 @@
 - 指示の結果は、空でなければそのまま使用（整えの確かめは通さない）
 - `@名前` の指示は外部の LLM へ（`Remote.swift`）。URL の宛先が `api.anthropic.com` なら Claude の Messages（`anthropic-version: 2026-10-21`、`x-api-key`、温度なし、整えと読みは effort low。400 なら付けずに頼み直し）。180秒で時間切れ、転送には従わない、http は loopback のみ
 
+## チャット（`Chat.swift`、`Server.swift`、2.0 で作業中）
+
+- 整えのために読み込んである手元の LLM を、そのまま会話に使う（同じモデルを二重に読まない）
+- 受け取る: `{"type":"chat","id":"…","messages":[{"role":"user","content":"…"}],"max_tokens":2048}`（上限 8192）。`{"type":"chat_cancel","id":"…"}` で打ち切り
+- 返す: `chat_started` → `chat_delta`（増えた文字、`text`）を何度か → `chat_done`（全文、`tokens`、`seconds`。打ち切りなら `cancelled: true`）。手元の LLM が無い時は `chat_error`
+- 進め方: 4語ずつ作り、合間に届いた行を先に処理する。録音中（`session` がある間）は進めない。整えは自分の新しいキャッシュを使うので、会話の続きは崩れない
+- 新しい `chat` が来たら、前の返事は打ち切る（`chat_done` の `cancelled`）
+- `--replay` では、次の行の前に返事を作り終える（試験用）
+- 測った速さ（Gemma 4 12B、M5 Max、2026-12-20）: 117語 2.3秒、163語 3.3秒（約50語/秒）
+- 画像（2.0）: メッセージに `"images":["/path/…"]` を付ける。使うのは最後のメッセージの画像だけ（前の番の画像は渡さない）
+  - 画像を読めるモデル（`Polisher.canSeeImages`）の時だけ。読めないモデルでは `chat_error`
+  - 画像の実装（MLXVLM）で入力全体を一度に通し、そのあとは文字だけの時と同じく4語ずつ。画像は細かさ 1120 で読む（`SharedGemma.detailedProcessor`）
+  - 「位置や空白を再現しない」頼みを system に足す（`ChatJob.imageHint`）。空白だけが24字続いたら止める
+  - 自動の要約（2.0.0b2）: 受け取る `context_tokens`（既定 8192、アプリが Mac のメモリから決める）から返事の分（`max_tokens`）を引いた量に会話が収まらなければ、古い部分を先に要約する
+  - 最近の部分は使える量の半分まで（最後のメッセージは必ず。利用者のメッセージから始める）。古い部分が無ければ（1つが長いだけ）要約しない
+  - 返す: `chat_started` → `chat_compacting` → `chat_compacted`（`summary`、`count` = 送られた会話の先頭から要約した件数）→ いつもの `chat_delta` / `chat_done`
+  - 要約は system の「これまでの会話の要約:」としてアプリが次から送る。前の要約も、次の要約の材料に入れる
+  - 要約の仕事も4語ずつ進める（`ChatJob.isSummary`、途中の文字は送らない）
+- 画像が2枚以上（2.0.0b3）: 1枚ずつ、頼みを添えて「メモ」にさせ（`ChatJob.Kind.note`、900語まで、途中の文字は送らない）、最後に利用者のメッセージへメモを足して文字だけで答える。1枚ごとに `chat_reading`（`index`、`total`）を返す。段取りは `ChatPlan`（要約 → 画像 → 返事）。`chat_done` の `seconds` は全部の段の合計
+- 試し（`serve --replay`）: レシート 219語 4.7秒（金額・品目は全部正しい、店名は「ベークリー」と1字違い）、表 183語 4.0秒（正しい）、続けて画像なしの返事 0.2秒
+
+- 2.0.0b6: `ready` に `llm`（読み込んである LLM のフォルダの名前）、`chat_done` に `model`。アプリが画面に小さく出す
+
+## エージェント（`AgentFiles.swift`、`Server.swift`、2.0 で作業中）
+- チャットと同じ仕事の枠（`ChatJob`、`kind = .agent`）を使う。届くと作りかけのチャットは打ち切る。4語ずつ作り、録音中は進めない
+- エンジンは答えを作るだけで、ファイルには触らない。移す・名前を変える・ファイルを作るのはアプリ（利用者が確かめてから。記録して元に戻せる）
+- `agent_plan`: フォルダの整理の計画。`{"type":"agent_plan","id","instruction","files":[{"name","kind","size","modified"}],"folders":[…]}`
+  - 返す: `agent_progress{id,tokens}`（40語ごと）→ `agent_plan{id,text,seconds}`（text に `{"summary","moves":[{"n","to"}]}`）
+  - ファイルは番号で指させる（名前を書き写させると「ウェブ」が「Web」に変わった）
+- `agent_ask`（2.0.0b5）: 1件のファイルを読む。`{"type":"agent_ask","id","task":"rename|extract|summary|records|redact","name","instruction","text","image"}`
+  - text はアプリが取り出した文（PDF・文書、6,000字まで）、image は画像のパス（文の無い PDF はアプリが1ページ目を PNG にする）
+  - 返す: `agent_plan{id,text,seconds}`。rename は名前1行、extract は `{"kind","date","party","total","currency","note"}`、summary は箇条書き
+  - records（2.0.0b6）は `{"rows":[{"date","item","value","unit","note"}]}`、redact は `{"items":[{"line","text","kind"}]}`（text はアプリが文字認識した行に番号を付けたもの。画像は渡さない）
+  - どの仕事も、利用者の頼みがあれば決まりより頼みを守るよう指示に書いてある（`docs/dev/agent-eval-2026-12.md`）
+  - アプリが1件ずつ順に送る（画像は1枚ずつ読む方が速く、メモリも増えない）
+- 失敗は `agent_error{id,message}`。打ち切られた時は `chat_done{cancelled:true}` が同じ id で来る
+
 ## 画面の語（`Screen.swift`）
 
 - `screen` を受けたら、前に入力した文章（5つまで、メモリだけ）と見比べて利用者の直しを拾い、そのあと語だけを抽出

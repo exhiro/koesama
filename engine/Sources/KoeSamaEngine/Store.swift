@@ -1,5 +1,6 @@
 // 録音の記録: フレーズごとに音声（FLAC）と認識結果を data/ に貯める。Python の store.py を写したもの。
 // 設定の「開発者向け」で保存をオンにした時だけ使う（既定はオフ）。
+// 2.0.0b10: 音声は封じた FLAC（名前.flac.ksv）、記録は1行ずつ封じる（Vault.swift）。鍵が無い時は保存しない
 import AudioToolbox
 import Foundation
 
@@ -77,11 +78,13 @@ public final class Store {
 
     @discardableResult
     func save(_ audio: [Float], _ reading: Reading, startSeconds: Double, polished: String?) throws -> URL {
+        guard EngineVault.key != nil else { throw VaultError.noKey }
         count += 1
         try makeFolder(audioDir)
+        // 記録には今までと同じ .flac の場所を書く（書き出した先がその形になる）。置くのは .flac.ksv
         let name = String(format: "%@_%03d.flac", clock, count)
-        let url = audioDir.appendingPathComponent(name)
-        try writeFLAC(audio, to: url)
+        let url = audioDir.appendingPathComponent(name + EngineVault.fileSuffix)
+        try writeSealedFLAC(audio, to: url)
         let record: JSON = .object([
             ("id", .string(String(format: "%@_%03d", session, count))),
             ("time", .string(isoNow())),
@@ -101,9 +104,10 @@ public final class Store {
 
     /// 録音1回分の音声をまるごと保存する
     func saveFull(_ audio: [Float], threshold: Double) throws -> JSON {
+        guard EngineVault.key != nil else { throw VaultError.noKey }
         try makeFolder(audioDir)
         let name = "\(clock)_full.flac"
-        try writeFLAC(audio, to: audioDir.appendingPathComponent(name))
+        try writeSealedFLAC(audio, to: audioDir.appendingPathComponent(name + EngineVault.fileSuffix))
         return .object([
             ("path", .string("audio/\(audioDir.lastPathComponent)/\(name)")),
             ("seconds", .double(pyRound(Double(audio.count) / Double(sampleRate), 2))),
@@ -137,8 +141,10 @@ public final class Store {
     }
 }
 
+/// 記録の1行を封じて書き足す。鍵が無ければ書かない
 func appendLine(_ line: String, to url: URL) throws {
-    let data = Data((line + "\n").utf8)
+    guard let sealed = EngineVault.sealLine(line) else { throw VaultError.noKey }
+    let data = Data((sealed + "\n").utf8)
     if let handle = try? FileHandle(forWritingTo: url) {
         defer { try? handle.close() }
         try handle.seekToEnd()
@@ -188,7 +194,7 @@ func prune(days: Int, dataDir: URL, now: Date = Date()) -> Int {
         guard let text = try? String(contentsOf: url, encoding: .utf8) else { continue }
         let lines = Py.splitlines(text)
         let kept = lines.filter { line in
-            let time = (try? JSON.parse(line))?["time"]?.string ?? ""
+            let time = EngineVault.openLine(line).flatMap { try? JSON.parse($0) }?["time"]?.string ?? ""
             return time.isEmpty || !Py.less(time.scalars, limit.scalars)
         }
         if kept.count != lines.count {
@@ -213,6 +219,10 @@ let dataGuide = """
 KoeSama（音声入力アプリ）が、設定の「開発者向け」→「録音と認識結果を保存する」がオンの間に保存した記録です。
 この Mac の外へは送っていません。消したいときは、設定の「今すぐ全部消す」か、このフォルダを消してください。
 自分で、または AI に読ませて、「設定を変える前と後でどう変わったか」「どんな聞き違いが多いか」を調べるのに使えます。
+
+2.0.0b10 から、音声（`.flac.ksv`）と記録の各行（`S1:` で始まる）は暗号化してあります（チャットと同じ鍵）。
+読むときは、設定の「開発者向け: 録音の保存」→「書き出す…」で、選んだフォルダに平文で書き出してください。
+書き出した先は、下の形（`.flac` と平文の JSON の行）になります。
 
 ## 中身
 

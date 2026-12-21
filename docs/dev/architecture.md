@@ -15,7 +15,9 @@
 - やりとりは標準入出力。1行に JSON 1つ。ネットのポートの開放なし
 - エンジンの標準出力は JSON 専用。部品のログは標準エラーへ（アプリのログに記録）
 - エンジンの起動は、日本語の音声認識モデルがそろってから。そろうまではアプリのみ動作
-- ファイルの文字起こし（0.12.0 から）は、もう1つのエンジン `koesama-engine transcribe-file <wav> <結果.json> --progress --tier <段>` を、その間だけ起動（`FileTranscribe.swift`）
+- ファイルの文字起こし（0.12.0 から）は、もう1つのエンジン `koesama-engine transcribe-file - - --progress --tier <段>` を、その間だけ起動（`FileTranscribe.swift`）。2.0.0b10 から、音声は標準入力へ流し、結果は標準出力の1行（`{"type":"result"}`）で受ける。平文の一時ファイルを作らない
+- 録音の文字起こし（2.0.0b10、作りかけ）は `koesama-engine transcribe-stream`。枠で区切った PCM を標準入力で受け、区間ごとの文を標準出力で返す
+- チャットとエージェントの画像は、エンジンへ `image_data`（base64）で渡す（2.0.0b10。暗号化して置いた画像を平文のファイルにしない）
   - 標準出力に進み具合を1行の JSON（`{"type":"progress","stage","done","total","latest","polish"}`、最後に `{"type":"done"}`）。結果は JSON のファイル、途中までの文章は `<結果>.partial.txt`
   - 音声入力の間は SIGSTOP、録音の2秒後に SIGCONT。止める時は終了（SIGTERM）
   - 起動の形と環境は `serve` と同じ（`EngineProcess.configure`）
@@ -108,6 +110,7 @@
 | `--settingscheck <フォルダ> <out.png> [項目]` | 設定の画面を画像に出力 |
 | `--maincheck <フォルダ> <out.png> <画面> [履歴の置き場]` | メインの窓を画像に出力 |
 | `--markcheck <文字>` | 送った後の印の位置を、今の前面のアプリで計算して出力（印は出さない）。`MARK_APP=<識別子>` で、前面でないターミナルでも計算 |
+| `--previewcheck <出力.png> <ファイル>` | チャットに付けたファイルを見る窓の中身を写す（PDF・画像・文書）|
 | `--filecheck <音声か動画>` | ファイルの文字起こしを1本通して結果を出力（残した書き起こしは削除）。環境変数 `TIER`、`PAUSE_AT`・`STOP_AT`（秒）で段・一時停止・止めるを試せる |
 | `--onboardingcheck <out>` | 初めての案内の全段を画像に出力 |
 | `--iconcheck` / `--keepcheck` / `--thinkingcheck` / `--badgecheck` / `--listcheck` / `--wavecheck` / `--dustcheck` `<out>` | 表示の部品を画像に出力 |

@@ -17,7 +17,12 @@ public func loadPCM16(_ url: URL) throws -> [Float] {
         }
         guard offset >= 0 else { throw FileJobError.badAudio("WAV に data がありません") }
     }
-    let count = (data.count - offset) / 2
+    return pcm16(data, offset: offset)
+}
+
+/// 16bit の PCM（リトルエンディアン）を [-1, 1) の数に
+public func pcm16(_ data: Data, offset: Int = 0) -> [Float] {
+    let count = max(0, (data.count - offset) / 2)
     var audio = [Float](repeating: 0, count: count)
     data.withUnsafeBytes { raw in
         for i in 0 ..< count {
@@ -176,7 +181,9 @@ public final class FileJob {
         if !paragraphs.contains(where: { $0.text.isEmpty }) { stage = .done }
     }
 
-    /// 文章の終わりの n 文（limit 字まで）
+    /// 文章の終わりの n 文（limit 字まで）。録音の文字起こし（transcribe-stream）も使う
+    public static func tailText(_ text: String, sentences: Int, limit: Int) -> String { tail(text, sentences: sentences, limit: limit) }
+
     static func tail(_ text: String, sentences: Int, limit: Int) -> String {
         let marks: Set<Character> = ["。", "？", "！", "?", "!"]
         var pieces: [String] = []

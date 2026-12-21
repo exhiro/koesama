@@ -4,9 +4,10 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 // ファイルの文字起こし（0.12.0）: 音声や動画のファイルを、この Mac の中で文字にする。
-// 1. AVFoundation で 16kHz・モノラルの WAV に変える（一時ファイル）
-// 2. エンジンを「transcribe-file」で別のプロセスとして動かす（音声認識 → 整え）。進み具合は1行の JSON で届く
-// 3. できた文章を transcripts/ に Markdown で残す
+// 1. AVFoundation で 16kHz・モノラルの PCM に変え、そのままエンジンの標準入力へ流す（2.0.0b10 から。前は一時ファイルの WAV）
+// 2. エンジンを「transcribe-file - -」で別のプロセスとして動かす（音声認識 → 整え）。進み具合も結果も標準出力に1行の JSON で届く
+//    平文の一時ファイル（音声・途中の文章・結果）を作らない。極めて機密な音声を扱う前提（2026-12-21 利用者）
+// 3. できた文章を transcripts/ に残す。2.0.0b10 から封じて置く（<UUID>.kst。題名も中に入れ、ファイル名から元の名前が分からないように）
 // 音声入力のエンジンとは別のプロセスなので、止める時は終わらせるだけ。音声入力の間は一時停止して、音声入力を待たせない。
 // 外部の LLM は使わない（外部を選んでいても、手元の整えのモデルで整える）。話し手の聞き分けはしない。
 
@@ -16,8 +17,8 @@ enum AudioFileReader {
         var errorDescription: String? { message }
     }
 
-    /// url の音声（動画なら音声の部分）を、16kHz・モノラル・16bit の WAV にして out に書く。長さ（秒）を返す
-    static func convert(_ url: URL, to out: URL, cancelled: () -> Bool) async throws -> Double {
+    /// url の音声（動画なら音声の部分）を、16kHz・モノラル・16bit の PCM にして少しずつ write に渡す。長さ（秒）を返す
+    static func convert(_ url: URL, cancelled: () -> Bool, write: (Data) throws -> Void) async throws -> Double {
         let asset = AVURLAsset(url: url)
         let tracks = try await asset.loadTracks(withMediaType: .audio)
         guard !tracks.isEmpty else { throw Failure(message: "このファイルには音声がありません") }
@@ -32,10 +33,6 @@ enum AudioFileReader {
         guard reader.canAdd(output) else { throw Failure(message: "この形式の音声は読めません") }
         reader.add(output)
         guard reader.startReading() else { throw Failure(message: "読めません: \(reader.error?.localizedDescription ?? "")") }
-        FileManager.default.createFile(atPath: out.path, contents: nil, attributes: [.posixPermissions: 0o600])
-        let handle = try FileHandle(forWritingTo: out)
-        defer { try? handle.close() }
-        handle.write(Data(count: 44))  // 見出しは最後に書く
         var bytes = 0
         while let buffer = output.copyNextSampleBuffer() {
             if cancelled() {
@@ -48,33 +45,43 @@ enum AudioFileReader {
             data.withUnsafeMutableBytes { raw in
                 _ = CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: length, destination: raw.baseAddress!)
             }
-            handle.write(data)
+            try write(data)
+            data.resetBytes(in: 0 ..< data.count)
             bytes += length
         }
         if reader.status == .failed { throw Failure(message: "読めません: \(reader.error?.localizedDescription ?? "")") }
         guard bytes > 0 else { throw Failure(message: "音声が空です") }
-        try handle.seek(toOffset: 0)
-        handle.write(wavHeader(bytes: bytes))
         return Double(bytes) / 32000
-    }
-
-    static func wavHeader(bytes: Int) -> Data {
-        var data = Data()
-        func u32(_ v: Int) { var x = UInt32(v).littleEndian; data.append(Data(bytes: &x, count: 4)) }
-        func u16(_ v: Int) { var x = UInt16(v).littleEndian; data.append(Data(bytes: &x, count: 2)) }
-        data.append(Data("RIFF".utf8)); u32(36 + bytes); data.append(Data("WAVE".utf8))
-        data.append(Data("fmt ".utf8)); u32(16); u16(1); u16(1); u32(16000); u32(32000); u16(2); u16(16)
-        data.append(Data("data".utf8)); u32(bytes)
-        return data
     }
 }
 
-/// 残した書き起こし（transcripts/ の Markdown）
+/// 残した書き起こし（transcripts/<UUID>.kst、中身は封じた JSON）。一覧には開いた題名と日時を出す
 struct Transcript: Identifiable, Hashable {
     let url: URL
+    let name: String
+    let date: Date
     var id: URL { url }
-    var name: String { url.deletingPathExtension().lastPathComponent }
-    var date: Date { (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast }
+
+    /// 封じて置く中身
+    struct Stored: Codable {
+        var title: String
+        var created: Date
+        var markdown: String
+    }
+
+    static let ext = "kst"
+
+    static func read(_ url: URL) -> Stored? {
+        ChatVault.openFile(url).flatMap { try? JSONDecoder().decode(Stored.self, from: $0) }
+    }
+
+    /// 封じて書く。鍵が無ければ false（平文では書かない）
+    static func write(_ stored: Stored, to url: URL) -> Bool {
+        guard let data = try? JSONEncoder().encode(stored), let sealed = ChatVault.seal(data) else { return false }
+        guard (try? sealed.write(to: url, options: .atomic)) != nil else { return false }
+        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        return true
+    }
 }
 
 final class FileTranscriber: ObservableObject {
@@ -108,10 +115,14 @@ final class FileTranscriber: ObservableObject {
 
     private var process: Process?
     private var cancelled = false
-    private var work: URL?
     private var pauseCount = 0
+    /// エンジンから届いた途中までの文章と、最後の結果（メモリの中だけに持つ）
+    private var partial = ""
+    private var result: [String: Any]?
 
-    static var folder: URL { Places.support.appendingPathComponent("transcripts", isDirectory: true) }
+    /// 確かめ用に差し替えられる（--storecheck）
+    static var folderOverride: URL?
+    static var folder: URL { folderOverride ?? Places.support.appendingPathComponent("transcripts", isDirectory: true) }
     static let fileTypes: [UTType] = [.audio, .movie, .audiovisualContent, .mpeg4Movie, .quickTimeMovie, .mp3, .wav, .aiff]
 
     var busy: Bool { phase == .converting || phase == .running }
@@ -119,8 +130,30 @@ final class FileTranscriber: ObservableObject {
     init() { reloadSaved() }
 
     func reloadSaved() {
-        let files = (try? FileManager.default.contentsOfDirectory(at: Self.folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
-        saved = files.filter { $0.pathExtension == "md" }.map(Transcript.init).sorted { $0.date > $1.date }
+        Self.sealOldTranscripts()
+        let files = (try? FileManager.default.contentsOfDirectory(at: Self.folder, includingPropertiesForKeys: nil)) ?? []
+        saved = files.filter { $0.pathExtension == Transcript.ext }.compactMap { url in
+            Transcript.read(url).map { Transcript(url: url, name: $0.title, date: $0.created) }
+        }
+        .sorted { $0.date > $1.date }
+    }
+
+    /// 2.0.0b9 までの平文の Markdown（「日時 題名.md」）を封じて置き換える。封じた数を返す
+    @discardableResult
+    static func sealOldTranscripts() -> Int {
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        var count = 0
+        for url in files where url.pathExtension == "md" {
+            guard let markdown = try? String(contentsOf: url, encoding: .utf8) else { continue }
+            let date = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? Date()
+            let title = markdown.components(separatedBy: "\n").first.map { $0.hasPrefix("# ") ? String($0.dropFirst(2)) : "" }
+                .flatMap { $0.isEmpty ? nil : $0 } ?? url.deletingPathExtension().lastPathComponent
+            let target = folder.appendingPathComponent(UUID().uuidString + "." + Transcript.ext)
+            guard Transcript.write(Transcript.Stored(title: title, created: date, markdown: markdown), to: target) else { return count }
+            try? FileManager.default.removeItem(at: url)
+            count += 1
+        }
+        return count
     }
 
     // MARK: 始める・止める
@@ -151,39 +184,29 @@ final class FileTranscriber: ObservableObject {
         startedAt = Date()
         showing = nil
         phase = .converting
-        let work = FileManager.default.temporaryDirectory.appendingPathComponent("koesama-file-\(UUID().uuidString)", isDirectory: true)
-        try? FileManager.default.createDirectory(at: work, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        self.work = work
-        let wav = work.appendingPathComponent("audio.wav")
-        log("ファイルの文字起こし: 変換を始める")
-        Task.detached { [weak self] in
-            do {
-                let seconds = try await AudioFileReader.convert(url, to: wav) { self?.cancelled ?? true }
-                await MainActor.run { self?.run(wav: wav, seconds: seconds, places: places) }
-            } catch is CancellationError {
-                await MainActor.run { self?.cleanUp() }
-            } catch {
-                await MainActor.run { self?.fail(error.localizedDescription) }
-            }
-        }
-    }
-
-    private func run(wav: URL, seconds: Double, places: Places) {
-        guard !cancelled else { return cleanUp() }
-        minutes = seconds / 60
-        let result = wav.deletingLastPathComponent().appendingPathComponent("result.json")
+        partial = ""
+        result = nil
         let process = Process()
-        var arguments = [wav.path, result.path, "--progress", "--tier", tier()]
+        var arguments = ["-", "-", "--progress", "--tier", tier()]
         if !FileManager.default.fileExists(atPath: places.home.appendingPathComponent("vocab.txt").path) { arguments.append("--no-vocab") }
         else { arguments += ["--vocab", places.home.appendingPathComponent("vocab.txt").path] }
         EngineProcess.configure(process, places: places, command: "transcribe-file", arguments: arguments)
-        let pipe = Pipe()
-        process.standardOutput = pipe
+        let input = Pipe()
+        let output = Pipe()
+        process.standardInput = input
+        process.standardOutput = output
         process.standardError = FileHandle.standardError
         var buffer = Data()
-        pipe.fileHandleForReading.readabilityHandler = { [weak self] handle in
+        output.fileHandleForReading.readabilityHandler = { [weak self] handle in
             let data = handle.availableData
-            guard !data.isEmpty else { return }
+            guard !data.isEmpty else {
+                // 終わり: 届いた行をすべて渡してから終わりを知らせる（同じ main の順に並ぶ）
+                handle.readabilityHandler = nil
+                process.waitUntilExit()
+                let status = process.terminationStatus
+                DispatchQueue.main.async { self?.ended(status: status) }
+                return
+            }
             buffer.append(data)
             while let newline = buffer.firstIndex(of: 0x0A) {
                 let line = buffer.subdata(in: buffer.startIndex ..< newline)
@@ -192,23 +215,47 @@ final class FileTranscriber: ObservableObject {
                 DispatchQueue.main.async { self?.received(object) }
             }
         }
-        process.terminationHandler = { [weak self] p in
-            DispatchQueue.main.async { self?.ended(status: p.terminationStatus, result: result) }
-        }
         do {
             try process.run()
         } catch {
             return fail("エンジンを起動できません: \(error.localizedDescription)")
         }
         self.process = process
-        phase = .running
-        stage = "load"
-        log(String(format: "ファイルの文字起こし: %.1f分の音声", minutes))
         if pauseCount > 0 { kill(process.processIdentifier, SIGSTOP); paused = true }
+        log("ファイルの文字起こし: 変換を始める（エンジンへ直接流す）")
+        let writer = input.fileHandleForWriting
+        Task.detached { [weak self] in
+            do {
+                let seconds = try await AudioFileReader.convert(url, cancelled: { self?.cancelled ?? true }) { try writer.write(contentsOf: $0) }
+                try? writer.close()
+                await MainActor.run { self?.converted(seconds: seconds) }
+            } catch {
+                try? writer.close()
+                let cancelled = error is CancellationError
+                await MainActor.run {
+                    guard let self, !self.cancelled else { return }
+                    if !cancelled { self.message = error.localizedDescription }
+                    self.process?.terminate()
+                }
+            }
+        }
+    }
+
+    /// 音声を流し終えた: ここからはエンジンの読みと整え
+    private func converted(seconds: Double) {
+        guard !cancelled, process != nil else { return }
+        minutes = seconds / 60
+        phase = .running
+        if stage == "convert" { stage = "load" }
+        log(String(format: "ファイルの文字起こし: %.1f分の音声", minutes))
     }
 
     private func received(_ object: [String: Any]) {
-        guard phase == .running, (object["type"] as? String) == "progress" else { return }
+        guard busy else { return }
+        if (object["type"] as? String) == "result" { result = object; return }
+        guard (object["type"] as? String) == "progress" else { return }
+        partial = object["partial"] as? String ?? partial
+        guard phase == .running else { return }
         stage = object["stage"] as? String ?? stage
         done = object["done"] as? Int ?? done
         total = max(object["total"] as? Int ?? total, 1)
@@ -216,14 +263,13 @@ final class FileTranscriber: ObservableObject {
         polished = object["polish"] as? Bool ?? polished
     }
 
-    private func ended(status: Int32, result: URL) {
+    private func ended(status: Int32) {
         process = nil
         paused = false
         if cancelled {
             // 止めた: そこまでの文章があれば残す（整え終えた所は整えた文、まだの所は認識のまま）
-            let partial = result.deletingPathExtension().appendingPathExtension("partial.txt")
-            if let text = try? String(contentsOf: partial, encoding: .utf8), !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                self.text = text
+            if !partial.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                text = partial
                 stoppedEarly = true
                 phase = .done
                 save()
@@ -231,11 +277,8 @@ final class FileTranscriber: ObservableObject {
             }
             return cleanUp()
         }
-        guard status == 0, let data = try? Data(contentsOf: result),
-              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let text = object["text"] as? String
-        else {
-            return fail("書き起こせませんでした（エンジンが終了 \(status)）")
+        guard status == 0, let object = result, let text = object["text"] as? String else {
+            return fail(message.isEmpty ? "書き起こせませんでした（エンジンが終了 \(status)）" : message)
         }
         self.text = text
         sections = Self.sections(object["paragraphs_detail"] as? [[String: Any]] ?? [])
@@ -264,9 +307,9 @@ final class FileTranscriber: ObservableObject {
     }
 
     private func cleanUp(keepPhase: Bool = false) {
-        if let work { try? FileManager.default.removeItem(at: work) }
-        work = nil
         process = nil
+        partial = ""
+        result = nil
         paused = false
         if !keepPhase { phase = .idle }
     }
@@ -285,13 +328,6 @@ final class FileTranscriber: ObservableObject {
     }
 
     // MARK: 残す・書き出す
-
-    private static let stamp: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.dateFormat = "yyyy-MM-dd HHmm"
-        return f
-    }()
 
     /// エンジンの段落（まとまり）を、文の途中で切れていれば次と続けて、始まりの時刻つきの段落にする（エンジンの text と同じつなぎ方）
     static func sections(_ detail: [[String: Any]]) -> [(start: Double, text: String)] {
@@ -332,12 +368,9 @@ final class FileTranscriber: ObservableObject {
     private func save() {
         try? FileManager.default.createDirectory(at: Self.folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         let base = (source as NSString).deletingPathExtension.replacingOccurrences(of: "/", with: "-")
-        let url = Self.folder.appendingPathComponent("\(Self.stamp.string(from: startedAt)) \(base).md")
-        do {
-            try markdown(title: base).write(to: url, atomically: true, encoding: .utf8)
-            try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
-        } catch {
-            message = "残せませんでした: \(error.localizedDescription)"
+        let url = Self.folder.appendingPathComponent(UUID().uuidString + "." + Transcript.ext)
+        if !Transcript.write(Transcript.Stored(title: base, created: startedAt, markdown: markdown(title: base)), to: url) {
+            message = "残せませんでした（暗号化の鍵を読めません）。「書き出す…」で保存できます"
         }
         reloadSaved()
     }
@@ -350,7 +383,7 @@ final class FileTranscriber: ObservableObject {
 
     /// 残した Markdown から本文（見出しと箇条書きの後）を取り出す
     static func body(of transcript: Transcript) -> String {
-        guard let all = try? String(contentsOf: transcript.url, encoding: .utf8) else { return "" }
+        guard let all = Transcript.read(transcript.url)?.markdown else { return "" }
         let lines = all.components(separatedBy: "\n")
         guard let blank = lines.dropFirst(2).firstIndex(where: { $0.isEmpty }) else { return all }
         let body = lines[(blank + 1)...].joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -373,14 +406,12 @@ final class FileTranscriber: ObservableObject {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         let content: String
         if url.pathExtension.lowercased() == "md" {
-            content = showing.flatMap { try? String(contentsOf: $0.url, encoding: .utf8) } ?? markdown(title: base)
+            content = showing.flatMap { Transcript.read($0.url)?.markdown } ?? markdown(title: base)
         } else {
             content = shownText + "\n"
         }
         try? content.write(to: url, atomically: true, encoding: .utf8)
     }
-
-    func reveal(_ transcript: Transcript) { NSWorkspace.shared.activateFileViewerSelecting([transcript.url]) }
 
     func delete(_ transcript: Transcript) {
         try? FileManager.default.removeItem(at: transcript.url)
@@ -528,14 +559,12 @@ struct FileTranscribePage: View {
             HStack {
                 Label("残した書き起こし", systemImage: "tray.full").font(.headline)
                 Spacer()
-                Button("フォルダを開く") { NSWorkspace.shared.open(FileTranscriber.folder) }.buttonStyle(.link)
             }
             ForEach(job.saved.prefix(20)) { item in
                 HStack {
                     Image(systemName: "doc.text").foregroundStyle(.secondary)
                     Button(item.name) { job.showing = item }.buttonStyle(.link).lineLimit(1)
                     Spacer()
-                    Button { job.reveal(item) } label: { Image(systemName: "folder") }.buttonStyle(.borderless).help("Finder で表示")
                     Button { job.delete(item) } label: { Image(systemName: "trash") }.buttonStyle(.borderless).help("消す")
                 }
                 .font(.callout)
@@ -550,7 +579,7 @@ struct FileTranscribePage: View {
             Text("すべてこの Mac の中で処理します。外部の LLM を選んでいても、ファイルの文字起こしには使いません。")
             Text("目安: 1時間の音声で約4分（整えのモデル Gemma 4 12B、M5 Max の Mac で測定）。音声入力をしている間は一時停止します。")
             Text("文字起こしの間は、音声認識と整えのモデルをもう1組読み込むため、メモリを多く使います（12B で約9GB）。")
-            Text("書き起こしは ~/Library/Application Support/KoeSama/transcripts に残ります。")
+            Text("書き起こしはこの Mac に残ります。ファイルにしたい時は「書き出す…」で選んだ場所に書き出します。")
         }
         .font(.footnote).foregroundStyle(.secondary)
         .fixedSize(horizontal: false, vertical: true)

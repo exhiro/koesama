@@ -82,6 +82,7 @@ final class SettingsModel: ObservableObject {
     @Published var saveRecordings = Recordings.enabled
     @Published var recordingDays = Recordings.days
     @Published var confirmDeleteRecordings = false
+    @Published var recordingsNote = ""
     @Published var mainLanguage = Language.main.rawValue
     @Published var keepLanguage = Language.keepSwitched
 
@@ -278,7 +279,7 @@ final class SettingsModel: ObservableObject {
 
     /// 最初の起動のとき、1回だけ自動起動をオンにする（既定はオン）。
     /// 一度でも決まったら（ここで登録した、または利用者が切り替えた）、以後は勝手に戻さない。
-    /// 0.20.1: 初めての起動で既定のオンにならないことがあった（利用者:「自動起動はデフォルトでオンだろ」）。
+    /// 0.20.1: 初めての起動で既定のオンにならないことがあった。
     /// ダウンロードのフォルダから開くと、macOS が別の場所に写して動かす（App Translocation）。その仮の場所を登録しても、
     /// 終わると消える場所なので効かないのに「決まった」の印だけ付いて、二度と試さなかった。
     /// → 仮の場所では登録しない。登録した後、本当にオン（.enabled か .requiresApproval）になった時だけ「決まった」にする

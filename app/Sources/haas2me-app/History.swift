@@ -5,9 +5,11 @@ import Foundation
 ///
 /// 置き場: `~/Library/Application Support/KoeSama/history/2026-12.jsonl`（月ごと、1行が入力1回）。
 /// 開発者向けの録音の保存（data/）とは別。開発の形でも同じ場所に書く。
+/// 2.0.0b10: 1行ずつ封じる（`S1:` ＋ ChatVault で封じた JSON の base64）。書き足しはそのまま行を足すだけ。
+/// 平文の行（2.0.0b9 まで）も読み、起動の時に封じて書き直す（sealOldLines）。鍵が無い時は書かない（平文に戻さない）
 struct HistoryEntry: Identifiable, Equatable {
     var time: Date
-    var text: String  // 入力した文章（指示なら書き換えた結果）
+    let text: String  // 入力した文章（指示なら書き換えた結果）
     var raw: String  // 整える前（認識のまま。自由な指示なら話した指示）
     var seconds: Double?  // 話した長さ
     var appID: String?  // 入力先のアプリ（取り込んだ記録には無い）
@@ -18,9 +20,27 @@ struct HistoryEntry: Identifiable, Equatable {
     var llm: String?
     var version: String?
     var imported = false  // 開発者向けの記録（sessions.jsonl）から取り込んだもの
+    /// 文字数（作る時に1回だけ数える。統計の画面が描くたびに全件を数え直していた、2.0.0b10）
+    let chars: Int
+
+    init(time: Date, text: String, raw: String, seconds: Double?, appID: String?, appName: String?, mode: String,
+         instruction: String?, language: String?, llm: String?, version: String?, imported: Bool = false) {
+        self.time = time
+        self.text = text
+        self.raw = raw
+        self.seconds = seconds
+        self.appID = appID
+        self.appName = appName
+        self.mode = mode
+        self.instruction = instruction
+        self.language = language
+        self.llm = llm
+        self.version = version
+        self.imported = imported
+        chars = History.count(text)
+    }
 
     var id: String { History.stamp(time) + "|" + String(text.hashValue) }
-    var chars: Int { History.count(text) }
     var appTitle: String { appName ?? (imported ? "（記録なし）" : "不明") }
 }
 
@@ -62,7 +82,22 @@ enum History {
     }()
 
     static func stamp(_ date: Date) -> String { formatter.string(from: date) }
-    static func parse(_ text: String) -> Date? { formatter.date(from: String(text.prefix(19))) }
+
+    /// 「2026-11-02T10:00:00」をこの Mac の時刻として読む。DateFormatter より速く数字を拾う（1万件の読み込みの大半が日時の読みだった、2.0.0b10）
+    static func parse(_ text: String) -> Date? {
+        let u = Array(text.utf8.prefix(19))
+        guard u.count == 19, u[4] == 45, u[7] == 45, u[10] == 84, u[13] == 58, u[16] == 58 else { return formatter.date(from: String(text.prefix(19))) }
+        func num(_ a: Int, _ b: Int) -> Int32? {
+            var v: Int32 = 0
+            for i in a ..< b { let d = Int32(u[i]) - 48; guard (0 ... 9).contains(d) else { return nil }; v = v * 10 + d }
+            return v
+        }
+        guard let y = num(0, 4), let mo = num(5, 7), let d = num(8, 10), let h = num(11, 13), let mi = num(14, 16), let se = num(17, 19) else { return nil }
+        var t = tm()
+        t.tm_year = y - 1900; t.tm_mon = mo - 1; t.tm_mday = d; t.tm_hour = h; t.tm_min = mi; t.tm_sec = se; t.tm_isdst = -1
+        let seconds = mktime(&t)
+        return seconds == -1 ? nil : Date(timeIntervalSince1970: TimeInterval(seconds))
+    }
 
     private static func monthFile(_ date: Date) -> URL {
         folder.appendingPathComponent(String(stamp(date).prefix(7)) + ".jsonl")
@@ -77,7 +112,8 @@ enum History {
             do {
                 try ensureFolder()
                 let url = monthFile(entry.time)
-                let line = try encode(entry) + "\n"
+                guard let sealed = seal(try encode(entry)) else { return }
+                let line = sealed + "\n"
                 if let handle = try? FileHandle(forWritingTo: url) {
                     defer { try? handle.close() }
                     try handle.seekToEnd()
@@ -116,8 +152,24 @@ enum History {
         return String(decoding: data, as: UTF8.self)
     }
 
+    /// 行の頭の印（封じた行）
+    static let sealedPrefix = "S1:"
+
+    /// JSON の1行を封じる。鍵が無ければ nil（書かない）
+    static func seal(_ json: String) -> String? {
+        guard let sealed = ChatVault.seal(Data(json.utf8)) else { return nil }
+        return sealedPrefix + sealed.base64EncodedString()
+    }
+
+    /// 封じた行を開く。平文の行はそのまま。開けない（鍵が違う）時は nil
+    static func openLine(_ line: Substring) -> String? {
+        guard line.hasPrefix(sealedPrefix) else { return String(line) }
+        guard let data = Data(base64Encoded: String(line.dropFirst(sealedPrefix.count))), let plain = ChatVault.open(data) else { return nil }
+        return String(decoding: plain, as: UTF8.self)
+    }
+
     private static func decode(_ line: Substring) -> HistoryEntry? {
-        guard let data = line.data(using: .utf8),
+        guard let opened = openLine(line), let data = opened.data(using: .utf8),
             let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
             let time = (object["time"] as? String).flatMap(parse), let text = object["text"] as? String
         else { return nil }
@@ -136,14 +188,40 @@ enum History {
         return names.filter { $0.hasSuffix(".jsonl") }.sorted().map { folder.appendingPathComponent($0) }
     }
 
+    /// 読んだ月のファイルの覚え: 読んだバイト数と、その分の入力。ファイルは書き足すだけなので、増えた分だけ読む（2.0.0b10）。
+    /// 書き直す時（消す・封じ直す・取り込む）は捨てる。入力のたびに全部を開き直していた（1万件で約0.4秒、画面の動きを止めていた）
+    private static var cache: [String: (bytes: Int, entries: [HistoryEntry])] = [:]
+
     /// 全部（古い順）
     static func load() -> [HistoryEntry] {
         queue.sync {
-            monthFiles().flatMap { url -> [HistoryEntry] in
-                guard let text = try? String(contentsOf: url, encoding: .utf8) else { return [] }
-                return text.split(separator: "\n").compactMap(decode)
+            var seen = Set<String>()
+            let all = monthFiles().flatMap { url -> [HistoryEntry] in
+                seen.insert(url.path)
+                guard let data = try? Data(contentsOf: url) else { cache[url.path] = nil; return [] }
+                var known = cache[url.path] ?? (0, [])
+                if data.count < known.bytes { known = (0, []) }
+                if data.count > known.bytes {
+                    // 終わりが行の途中なら（書いている途中）、そこまでにする
+                    let tail = data[(data.startIndex + known.bytes)...]
+                    guard let last = tail.lastIndex(of: 0x0A) else { return known.entries }
+                    let text = String(decoding: data[(data.startIndex + known.bytes) ... last], as: UTF8.self)
+                    known.entries += text.split(separator: "\n").compactMap(decode)
+                    known.bytes = last - data.startIndex + 1
+                    cache[url.path] = known
+                }
+                return known.entries
             }
-            .sorted { $0.time < $1.time }
+            for key in cache.keys where !seen.contains(key) { cache[key] = nil }
+            return all.sorted { $0.time < $1.time }
+        }
+    }
+
+    /// ファイルを書き直す仕事（鍵の替え）を、書き足しと読みの間に入れずに行う。覚えは捨てる
+    static func withFilesLocked(_ body: () -> Void) {
+        queue.sync {
+            body()
+            cache.removeAll()
         }
     }
 
@@ -164,13 +242,45 @@ enum History {
 
     /// 全部消す（フォルダごと）
     static func deleteAll() {
-        queue.sync { try? FileManager.default.removeItem(at: folder) }
+        queue.sync { try? FileManager.default.removeItem(at: folder); cache.removeAll() }
         NotificationCenter.default.post(name: changed, object: nil)
+    }
+
+    /// 平文の行（2.0.0b9 まで）を封じて書き直す。起動の時に呼ぶ。鍵が無ければ何もしない。封じた行の数を返す
+    @discardableResult
+    static func sealOldLines() -> Int {
+        // 平文の行がある時だけ鍵を読む（鍵を読むとキーチェーンの確認が出ることがあるため、要らない時は触らない）
+        let plainFiles = queue.sync {
+            monthFiles().filter { url in
+                ((try? String(contentsOf: url, encoding: .utf8)) ?? "").split(separator: "\n").contains { !$0.hasPrefix(sealedPrefix) }
+            }
+        }
+        guard !plainFiles.isEmpty, ChatVault.key != nil else { return 0 }
+        var count = 0
+        queue.sync {
+            defer { cache.removeAll() }
+            for url in monthFiles() {
+                guard let text = try? String(contentsOf: url, encoding: .utf8) else { continue }
+                let lines = text.split(separator: "\n")
+                guard lines.contains(where: { !$0.hasPrefix(sealedPrefix) }) else { continue }
+                var out: [String] = []
+                for line in lines {
+                    if line.hasPrefix(sealedPrefix) { out.append(String(line)); continue }
+                    guard let sealed = seal(String(line)) else { return }
+                    out.append(sealed)
+                    count += 1
+                }
+                try? Data((out.joined(separator: "\n") + "\n").utf8).write(to: url, options: .atomic)
+                try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+            }
+        }
+        return count
     }
 
     /// 残すものだけで、月のファイルを書き直す
     private static func rewrite(keep: @escaping (HistoryEntry) -> Bool) {
         queue.sync {
+            defer { cache.removeAll() }
             for url in monthFiles() {
                 guard let text = try? String(contentsOf: url, encoding: .utf8) else { continue }
                 let lines = text.split(separator: "\n")
@@ -212,11 +322,12 @@ enum History {
         }
         guard !added.isEmpty else { return 0 }
         queue.sync {
+            defer { cache.removeAll() }
             try? ensureFolder()
             let byMonth = Dictionary(grouping: added) { monthFile($0.time) }
             for (url, entries) in byMonth {
                 let old = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
-                let lines = old.split(separator: "\n").map(String.init) + entries.compactMap { try? encode($0) }
+                let lines = old.split(separator: "\n").map(String.init) + entries.compactMap { (try? encode($0)).flatMap(seal) }
                 // 時刻の順に並べ直す（行の頭が "{"app..." なので、時刻で比べる）
                 let sorted = lines.sorted { (decode(Substring($0))?.time ?? .distantPast) < (decode(Substring($1))?.time ?? .distantPast) }
                 try? Data((sorted.joined(separator: "\n") + "\n").utf8).write(to: url, options: .atomic)

@@ -724,14 +724,15 @@ struct DataPage: View {
                 }
                 .disabled(!model.saveRecordings)
                 HStack {
-                    Button("保存先のフォルダを開く") { NSWorkspace.shared.open(model.dataFolder) }
+                    Button("書き出す…") { model.recordingsNote = RecordingsExport.chooseAndExport(from: model.dataFolder) ?? model.recordingsNote }
                     Spacer()
                     Button("今すぐ全部消す", role: .destructive) { model.confirmDeleteRecordings = true }
                 }
+                if !model.recordingsNote.isEmpty { Text(model.recordingsNote).font(.footnote).foregroundStyle(.secondary) }
             } header: {
                 Text("開発者向け: 録音の保存")
             } footer: {
-                footnote("不具合を調べたり、認識の精度を自分で測ったりする人のための設定です。ふだんはオフのままで構いません。オンにすると、話した音声と、認識した文章を保存します。ログにも、認識した文章が入ります。オフにしても、すでに保存したものは残ります。")
+                footnote("不具合を調べたり、認識の精度を自分で測ったりする人のための設定です。ふだんはオフのままで構いません。オンにすると、話した音声と、認識した文章を暗号化して保存します（チャットと同じ鍵）。読む時は「書き出す…」で、選んだフォルダに平文で書き出します。ログにも、認識した文章が入ります。オフにしても、すでに保存したものは残ります。")
             }
             .alert("保存してある録音と認識結果を、すべて消します。よろしいですか？", isPresented: $model.confirmDeleteRecordings) {
                 Button("すべて消す", role: .destructive) { model.onDeleteRecordings() }

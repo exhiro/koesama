@@ -6,7 +6,7 @@ import SwiftUI
 // 14日の棒・12週の濃淡・よく使うアプリ・最近の入力を、カードで並べる。
 // 部品は SwiftUI・Swift Charts・SF Symbols だけ（新しいライブラリは使わない）。数えるのは字数。連続日数は出さない。
 
-/// ダッシュボードの色のテーマ（0.13.0。利用者:「青っぽいテーマとか、5個ぐらい」）。見出しの札の色と、濃淡・棒・印の色を変える
+/// ダッシュボードの色のテーマ（0.13.0）。見出しの札の色と、濃淡・棒・印の色を変える
 enum DashTheme: String, CaseIterable, Identifiable {
     case violet, ocean, forest, sunset, graphite
     var id: String { rawValue }
@@ -151,7 +151,7 @@ struct DashboardPage: View {
 
 // MARK: もし Scribe を使っていたら（0.13.0）
 
-/// 話した時間を、クラウドの文字起こし（ElevenLabs Scribe）に送っていたらの料金（利用者:「モチベーションのために」）。
+/// 話した時間を、クラウドの文字起こし（ElevenLabs Scribe）に送っていたらの料金。
 /// 料金は Scribe v3 のリアルタイム（scribe_v3_live）の定価 $0.22/時間（2026年12月に調べた。第三者のまとめ記事による）。
 /// 整えの LLM の代金は含まない。円は 1ドル150円で計算
 struct ScribeCard: View {

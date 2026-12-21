@@ -5,8 +5,9 @@ import AppKit
 /// - 音声入力中: 赤。声の大きさに合わせて、字が下から満ちる
 /// - 指示の録音中: 紫。同じく声に合わせて動く
 /// - 結果待ち: 光の帯が字の上を左から右へ流れる
+/// - 会議の録音中: 赤い字（2.0.0b11。録音の小窓を閉じても録っていることが分かるように）
 final class StatusIcon {
-    enum Mode: Equatable { case loading, idle, dictating, commanding, working }
+    enum Mode: Equatable { case loading, idle, dictating, commanding, working, meeting }
     /// 1コマの見た目
     enum Look { case plain, dim, filled(CGFloat), sweep(CGFloat) }
 
@@ -59,6 +60,7 @@ final class StatusIcon {
         case .idle: (color, look) = (nil, .plain)
         case .dictating: (color, look) = (.systemRed, .filled(loud))
         case .commanding: (color, look) = (.systemPurple, .filled(loud))
+        case .meeting: (color, look) = (.systemRed, .plain)
         case .working: (color, look) = (nil, .sweep(CGFloat((phase * 0.04).truncatingRemainder(dividingBy: 1))))
         }
         let image = Self.draw(look, color: color)

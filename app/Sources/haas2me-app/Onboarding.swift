@@ -3,7 +3,7 @@ import AppKit
 import SwiftUI
 
 /// 初めての起動の案内（ウィザード）。ようこそ → 許可（マイクとアクセシビリティ）→ モデル（音声認識と整え）→ 話してみる（キーと試し）→ 使い方。
-/// 0.15.0 で8段から5段にまとめた（利用者:「ステップが多すぎるとあれだから、まとめるのはまとめた方がいい」）
+/// 0.15.0 で8段から5段にまとめた
 /// - アクセシビリティは、許可した後にアプリを起動し直す必要がある。どこまで進んだかを覚えておき、起動し直したら続きから出す
 /// - 窓を閉じただけなら、次の起動で続きから出す。最後まで進んだ時は、もう出さない
 ///   （0.15.0 で「あとで設定する」をやめた: 何も考えずに押すと、許可もモデルも無いまま終わるため）
@@ -31,6 +31,11 @@ final class OnboardingModel: ObservableObject {
     static let doneKey = "onboardingDone"
     static let stepKey = "onboardingStep2"
     static let oldStepKey = "onboardingStep"
+
+    /// 案内を進めたことがある（段の値が書かれている）
+    static var started: Bool {
+        UserDefaults.standard.object(forKey: stepKey) != nil || UserDefaults.standard.object(forKey: oldStepKey) != nil
+    }
 
     static var isDone: Bool {
         get { UserDefaults.standard.bool(forKey: doneKey) }
@@ -74,6 +79,8 @@ final class OnboardingModel: ObservableObject {
     let access = AccessState()
     var library: ModelLibrary? { settings.library }
     var onClose: () -> Void = {}
+    /// 最後の「使い始める」の後（2.0.0b10）
+    var onFinished: () -> Void = {}
 
     init(settings: SettingsModel) {
         self.settings = settings
@@ -102,6 +109,7 @@ final class OnboardingModel: ObservableObject {
         UserDefaults.standard.set(true, forKey: ModelLibrary.guideKey)  // モデルの画面の案内も出さない
         UserDefaults.standard.set(Step.welcome.rawValue, forKey: Self.stepKey)
         onClose()
+        onFinished()
     }
 
     /// アクセシビリティを許可した後: 続き（音声認識のモデルの段）から出るようにして、起動し直す
@@ -346,7 +354,7 @@ struct OnboardingView: View {
         }
     }
 
-    /// 試しに読む文の札（0.20.0。利用者:「下半分の余白に、この文章を読んでみましょう、みたいな指示があると良い」）
+    /// 試しに読む文の札（0.20.0）
     private var sampleCard: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
@@ -561,7 +569,7 @@ private struct ModelsStep: View {
             if library.isBusy {
                 // 0.18.2: 取得を待つ間も、「話してみる」の段と同じ札（満ちる「声」、光る帯、入れ替わるひとこと）
                 // 窓の高さに収まるよう、小さい形（字とモデルごとの行なし）。「やめる」も同じ行に
-                // 「やめる」は控えめに（利用者:「止めるボタンは控えめでいい」）: 札の右下に、枠なしの小さな字で
+                // 「やめる」は控えめに: 札の右下に、枠なしの小さな字で
                 WarmUpCard(library: library, engineReady: model.engineReady, compact: true)
                     .overlay(alignment: .bottomTrailing) {
                         Button("やめる") { library.cancel() }
@@ -658,6 +666,8 @@ final class OnboardingWindow: NSObject, NSWindowDelegate {
     var onShow: () -> Void = {}
 
     func show() {
+        // 出した時点で「進めたことがある」にする（最初の画面のまま許可を与えて起動し直しても、案内を終わったことにしない）
+        if model.persists, !OnboardingModel.started { UserDefaults.standard.set(model.step.rawValue, forKey: OnboardingModel.stepKey) }
         if window == nil {
             let host = NSHostingController(rootView: OnboardingView(model: model))
             let created = NSWindow(contentViewController: host)
@@ -712,7 +722,7 @@ final class OnboardingWindow: NSObject, NSWindowDelegate {
 }
 
 /// ようこそ段の色の札: マウスを動かすと、光がカーソルを追い、光の玉と「声」の印が少しだけその向きへ寄る（0.15.0）
-/// 利用者:「カーソルを動かしたらエフェクトが出る設計の方が、離脱が少ない」。「視差効果を減らす」の時は動かさない
+/// 「視差効果を減らす」の時は動かさない
 /// 動きの状態の入れ物（このビルド環境では @State が使えないため）
 private final class HoverState: ObservableObject {
     @Published var pointer: CGPoint?

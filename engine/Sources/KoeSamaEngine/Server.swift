@@ -1,7 +1,9 @@
 // アプリ本体の子プロセスとして動く受け口。標準入出力で1行1JSONをやりとりする（Python の serve.py を写したもの。取り決めは serve.py の冒頭）。
 // ネットワークのポートは開かない。標準出力には JSON だけを書く（それ以外は標準エラーへ）。
+import CoreImage
 import Foundation
 import MLX
+import MLXLMCommon
 
 let frameLength = 480  // 30ms。届いた音声はこの長さに切りそろえてから区切りの判定にかける
 
@@ -91,6 +93,10 @@ public final class Server {
     var full: [Float] = []
     /// 声かどうかの判定（0.12.9）。区切りに声が無ければ、認識の結果を捨てる
     public var voice: VoiceDetector?
+    /// 作っている途中のチャットの返事（2.0）。録音中と整えの間は進めない
+    var chat: ChatJob?
+    /// 今の頼みの段取り（要約 → 画像を1枚ずつ → 返事）
+    var plan: ChatPlan?
     let monotonic = { ProcessInfo.processInfo.systemUptime }
 
     public init(engine: Recognizer, readings: Readings, polisher: Polisher?, screen: ScreenWords, estimator: Estimator, options: Options, out: @escaping (String) -> Void) {
@@ -110,6 +116,12 @@ public final class Server {
 
     func sendError(_ message: String) { send([("type", "error"), ("message", .string(message))]) }
 
+    /// base64 の画像を、ファイルにせずメモリの中で開く（2.0.0b10）
+    static func memoryImage(_ base64: String) -> UserInput.Image? {
+        guard let data = Data(base64Encoded: base64), let image = CIImage(data: data, options: [.applyOrientationProperty: true]) else { return nil }
+        return .ciImage(image)
+    }
+
     func ready() {
         var list: [JSON] = []
         for (t, i) in commands.items where polisher != nil || routes[t] != nil {
@@ -117,7 +129,7 @@ public final class Server {
             if let r = routes[t] { item.append(("model", .string(r.name))) }
             list.append(.object(item))
         }
-        send([("type", "ready"), ("words", .int(engine.vocabulary?.words.count ?? 0)), ("commands", .array(list))])
+        send([("type", "ready"), ("words", .int(engine.vocabulary?.words.count ?? 0)), ("commands", .array(list)), ("llm", .string(polisher?.name ?? ""))])
     }
 
     /// commands.txt と models.txt を読み直す（cli の load_config）
@@ -165,7 +177,7 @@ public final class Server {
 
     func onSettled(_ s: Settled) {
         var raw = s.reading.text, text = raw
-        // 話していないのに入る結果を捨てる（0.12.9。利用者:「喋ってないのに、そう。行きます。とか入る」）。
+        // 話していないのに入る結果を捨てる（0.12.9）。
         // 区切りの音で、声らしい（0.5 超え）32ms が2つ未満なら声なし。保存した区切り 2,896個で、誤って入っていた46件のうち42件を捨て、
         // 長い文（9字以上）で捨てたのは2件（どちらも周りの人やテレビの声らしい）
         if !trial, let voice, !raw.isEmpty, voice.voicedChunks(s.audio) < 2 {
@@ -559,6 +571,12 @@ public final class Server {
             ready()
         case "saving":
             saving = message["on"] == .bool(true)
+            // 封じる鍵（2.0.0b10）。保存がオンの時だけアプリが渡す。無ければ保存しない
+            EngineVault.setKey(base64: saving ? message["key"]?.string : nil)
+            if let dir = options.dataDir, EngineVault.key != nil, session == nil {
+                let sealed = sealOldData(dir)
+                if sealed > 0 { logLine("録音の保存: 平文の記録と音声 \(sealed)件を封じた") }
+            }
             if case .int(let days)? = message["days"], days > 0 { keepDays = days } else { keepDays = 0 }
             prunedOn = ""
             prune()
@@ -577,6 +595,112 @@ public final class Server {
                     default: keys[k] = v.text
                     }
                 }
+            }
+        case "chat":
+            // チャット（2.0）: {"type":"chat","id":"…","messages":[{"role":"user","content":"…"}],"max_tokens":2048}
+            // 返事は chat_delta（増えた文字）で少しずつ返し、終わったら chat_done。新しい chat が来たら、前のは打ち切る
+            let id = message["id"]?.string ?? ""
+            if let old = chat { send([("type", "chat_done"), ("id", .string(old.id)), ("text", .string(old.isSummary ? "" : old.text)), ("cancelled", .bool(true))]) }
+            chat = nil
+            var messages: [[String: String]] = []
+            // 最後のメッセージに付いた画像（2.0）。{"role":"user","content":"…","images":["/path"]}
+            // 2.0.0b10: "image_data":["base64"] でも受ける（アプリは暗号化して置いた画像を、平文のファイルにせずに渡す）
+            var images: [UserInput.Image] = []
+            if case .array(let items)? = message["messages"] {
+                images = []
+                for item in items {
+                    if let role = item["role"]?.string, let content = item["content"]?.string {
+                        messages.append(["role": role, "content": content])
+                        images = []
+                        if case .array(let paths)? = item["images"] { images = paths.compactMap(\.string).map { .url(URL(fileURLWithPath: $0)) } }
+                        if case .array(let blobs)? = item["image_data"] { images += blobs.compactMap(\.string).compactMap(Self.memoryImage) }
+                    }
+                }
+            }
+            guard let polisher, !messages.isEmpty else {
+                send([("type", "chat_error"), ("id", .string(id)), ("message", .string(polisher == nil ? "\(ChatError.noLocalModel)" : "メッセージが空です"))])
+                return true
+            }
+            var limit = 2048
+            if case .int(let n)? = message["max_tokens"], n > 0 { limit = min(n, 8192) }
+            // 自動の要約: 会話が context_tokens（アプリが Mac のメモリから決める）を超えそうなら、古い部分を先に要約する
+            var budget = 8192
+            if case .int(let n)? = message["context_tokens"], n > 0 { budget = n }
+            plan = ChatPlan(id: id, messages: messages, images: images, limit: limit)
+            send([("type", "chat_started"), ("id", .string(id))])
+            do {
+                if let split = ChatJob.splitForSummary(polisher: polisher, messages: messages, budget: budget, reserve: limit) {
+                    logLine("チャット: 会話が長いので、古い\(split.older.count)件を要約する（約\(split.tokens)語、上限 \(budget)語）")
+                    chat = try ChatJob(id: id, polisher: polisher, messages: ChatJob.summaryRequest(split.older), maxTokens: 600)
+                    chat?.kind = .summary
+                    plan?.messages = split.recent
+                    plan?.summaryCount = split.older.count
+                    send([("type", "chat_compacting"), ("id", .string(id))])
+                } else {
+                    try nextStage(polisher)
+                }
+            } catch {
+                send([("type", "chat_error"), ("id", .string(id)), ("message", .string("\(error)"))])
+                chat = nil
+                plan = nil
+            }
+        case "agent_plan":
+            // エージェント（2.0）: フォルダの整理の計画。{"type":"agent_plan","id":"…","instruction":"…","files":[{"name","kind","size","modified"}],"folders":["…"]}
+            // 返す: agent_progress（書いた語の数）→ agent_plan（text に JSON）。チャットと同じ仕事の枠を使うので、作りかけのチャットは打ち切る
+            let id = message["id"]?.string ?? ""
+            if let old = chat { send([("type", "chat_done"), ("id", .string(old.id)), ("text", .string(old.isSummary ? "" : old.text)), ("cancelled", .bool(true))]) }
+            chat = nil
+            plan = nil
+            var files: [[String: String]] = []
+            if case .array(let items)? = message["files"] {
+                for item in items {
+                    var f: [String: String] = [:]
+                    for key in ["name", "kind", "size", "modified"] { f[key] = item[key]?.string ?? "" }
+                    if !(f["name"] ?? "").isEmpty { files.append(f) }
+                }
+            }
+            var folders: [String] = []
+            if case .array(let items)? = message["folders"] { folders = items.compactMap(\.string) }
+            guard let polisher, !files.isEmpty else {
+                send([("type", "agent_error"), ("id", .string(id)), ("message", .string(polisher == nil ? "\(ChatError.noLocalModel)" : "整理するファイルがありません"))])
+                return true
+            }
+            do {
+                let request = AgentFiles.planRequest(instruction: message["instruction"]?.string ?? "種類ごとに整理して", files: files, existing: folders)
+                chat = try ChatJob(id: id, polisher: polisher, messages: request, maxTokens: 6000)
+                chat?.kind = .agent
+            } catch {
+                send([("type", "agent_error"), ("id", .string(id)), ("message", .string("\(error)"))])
+            }
+        case "agent_ask":
+            // エージェント（2.0）: 1件のファイルの中身を読む。{"type":"agent_ask","id":"…","task":"rename|extract|summary","name":"…","instruction":"…","text":"…","image":"/path"}
+            // 返す: agent_plan（text に答え）。アプリが1件ずつ順に送る（画像は1枚ずつの方が速く、メモリも少ない）
+            let id = message["id"]?.string ?? ""
+            if let old = chat { send([("type", "chat_done"), ("id", .string(old.id)), ("text", .string(old.isSummary ? "" : old.text)), ("cancelled", .bool(true))]) }
+            chat = nil
+            plan = nil
+            // 画像は "image"（パス）か "image_data"（base64。2.0.0b10、PDF のページの絵を平文のファイルにしないため）
+            let image: UserInput.Image? = message["image_data"]?.string.flatMap(Self.memoryImage)
+                ?? message["image"]?.string.flatMap { $0.isEmpty ? nil : .url(URL(fileURLWithPath: $0)) }
+            let text = message["text"]?.string ?? ""
+            guard let polisher,
+                let request = AgentFiles.askRequest(task: message["task"]?.string ?? "", name: message["name"]?.string ?? "",
+                                                    instruction: message["instruction"]?.string ?? "", text: text, hasImage: image != nil)
+            else {
+                send([("type", "agent_error"), ("id", .string(id)), ("message", .string(polisher == nil ? "\(ChatError.noLocalModel)" : "知らない仕事です"))])
+                return true
+            }
+            do {
+                chat = try ChatJob(id: id, polisher: polisher, messages: request.messages, images: image.map { [$0] } ?? [], maxTokens: request.maxTokens)
+                chat?.kind = .agent
+            } catch {
+                send([("type", "agent_error"), ("id", .string(id)), ("message", .string("\(error)"))])
+            }
+        case "chat_cancel":
+            if let job = chat, message["id"]?.string == nil || message["id"]?.string == job.id {
+                send([("type", "chat_done"), ("id", .string(job.id)), ("text", .string(job.isSummary ? "" : job.text)), ("cancelled", .bool(true))])
+                chat = nil
+                plan = nil
             }
         case "quit":
             return false
@@ -606,11 +730,71 @@ public final class Server {
 
     var waiting: Bool { polisher.map { !$0.isRemote } == true && screen.waiting }
 
+    /// チャットの返事を少し進める（2.0）。録音中は進めない。進めたら true
+    @discardableResult
+    /// 段取りの次の段の仕事を作る: 画像が残っていれば次の1枚のメモ、無ければ返事
+    func nextStage(_ polisher: Polisher) throws {
+        guard let plan else { return }
+        if !plan.queue.isEmpty {
+            let image = plan.queue.removeFirst()
+            let index = plan.total - plan.queue.count
+            send([("type", "chat_reading"), ("id", .string(plan.id)), ("index", .int(index)), ("total", .int(plan.total))])
+            chat = try ChatJob(id: plan.id, polisher: polisher, messages: ChatJob.noteRequest(question: plan.question, index: index, total: plan.total),
+                               images: [image], maxTokens: 900)
+            chat?.kind = .note
+            return
+        }
+        let messages = plan.notes.isEmpty ? plan.messages : ChatJob.withNotes(plan.messages, plan.notes)
+        chat = try ChatJob(id: plan.id, polisher: polisher, messages: messages, images: plan.answerImages, maxTokens: plan.limit)
+    }
+
+    func advanceChat() -> Bool {
+        guard let job = chat, session == nil else { return false }
+        let delta = job.step(4)  // 4語ずつ（約0.1〜0.2秒）。合間に届いた行を先に処理する
+        if job.kind == .agent {
+            if job.tokens.count % 40 < 4 { send([("type", "agent_progress"), ("id", .string(job.id)), ("tokens", .int(job.tokens.count))]) }
+            if job.finished {
+                send([("type", "agent_plan"), ("id", .string(job.id)), ("text", .string(job.text)), ("seconds", .double((job.seconds * 100).rounded() / 100))])
+                chat = nil
+            }
+            return true
+        }
+        if job.kind != .answer {
+            // 要約と画像のメモは送らずに作り、できたら次の段へ
+            guard job.finished, let plan, let polisher else { return true }
+            let text = job.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if job.kind == .summary {
+                send([("type", "chat_compacted"), ("id", .string(job.id)), ("summary", .string(text)), ("count", .int(plan.summaryCount))])
+                plan.messages = ChatJob.withSummary(text, plan.messages)
+            } else {
+                plan.notes.append(text.isEmpty ? "（読めなかった）" : text)
+            }
+            do {
+                try nextStage(polisher)
+            } catch {
+                send([("type", "chat_error"), ("id", .string(job.id)), ("message", .string("\(error)"))])
+                chat = nil
+                self.plan = nil
+            }
+            return true
+        }
+        if !delta.isEmpty { send([("type", "chat_delta"), ("id", .string(job.id)), ("text", .string(delta))]) }
+        if job.finished {
+            let seconds = plan?.started.map { ProcessInfo.processInfo.systemUptime - $0 } ?? job.seconds
+            send([("type", "chat_done"), ("id", .string(job.id)), ("text", .string(job.text)), ("tokens", .int(job.tokens.count)),
+                  ("seconds", .double((seconds * 100).rounded() / 100)), ("model", .string(polisher?.name ?? ""))])
+            chat = nil
+            plan = nil
+        }
+        return true
+    }
+
     /// 比べ合わせ用: 行を順に処理し、録音の外にいる時は、画面の語の読みを聞くものが無くなるまで聞く
     public func replay(_ lines: [String]) {
         ready()
         for line in lines {
             if !handle(line) { break }
+            while session == nil && advanceChat() {}  // チャットは、次の行の前に返事を作り終える（試験用）
             while session == nil && idle() {}
         }
     }
@@ -625,8 +809,10 @@ public final class Server {
         }
         while true {
             // 聞く読みが残っている間だけ、短く待って idle の仕事をする。無ければ、次の行が来るまで何もせず眠る（電池を使わない）
-            guard let item = inbox.get(timeout: waiting ? 0.1 : nil) else {
-                idle()
+            // チャットの返事を作っている間は待たずに見て、行が無ければ返事を少し進める（2.0）
+            let chatting = chat != nil && session == nil
+            guard let item = inbox.get(timeout: chatting ? 0 : waiting ? 0.1 : nil) else {
+                if !advanceChat() { idle() }
                 continue
             }
             guard let line = item, handle(line) else { break }

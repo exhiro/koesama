@@ -4,7 +4,7 @@ import Foundation
 /// 取り決めは src/haas2me/serve.py の冒頭を参照。
 final class EngineProcess {
     enum Message {
-        case ready(words: Int, commands: [Command])
+        case ready(words: Int, commands: [Command], llm: String)
         /// command と body は、いまの文章が合言葉で終わっているときだけ（合言葉と、その前の本文）
         case update(settled: String, pending: String, stable: Int, modelMs: Int, command: String?, body: String?)
         case polishing(text: String, command: String?, model: String?, estimate: Double?)
@@ -17,6 +17,19 @@ final class EngineProcess {
         case repolished(text: String)
         /// 直前の文に指示を実行した結果（0.12.8）。空なら失敗
         case instructed(text: String)
+        /// チャット（2.0）: 返事の増えた文字、終わり（全文）、失敗
+        case chatDelta(id: String, text: String)
+        case chatDone(id: String, text: String, seconds: Double?, cancelled: Bool, model: String)
+        case chatError(id: String, message: String)
+        /// 自動の要約（2.0.0b2）: 要約を作り始めた／できた（count は要約した、送った会話の先頭からの件数）
+        case chatCompacting(id: String)
+        /// エージェント（2.0）: 計画を書いている語の数、できた計画（JSON の文）、失敗
+        case agentProgress(id: String, tokens: Int)
+        case agentPlan(id: String, text: String, seconds: Double?)
+        case agentError(id: String, message: String)
+        /// 2枚以上の画像を1枚ずつ読んでいる（2.0.0b3）
+        case chatReading(id: String, index: Int, total: Int)
+        case chatCompacted(id: String, summary: String, count: Int)
         case error(String)
     }
 
@@ -131,7 +144,7 @@ final class EngineProcess {
                 guard let trigger = item["trigger"], let instruction = item["instruction"] else { return nil }
                 return Command(trigger: trigger, instruction: instruction, model: item["model"])
             }
-            return .ready(words: object["words"] as? Int ?? 0, commands: commands)
+            return .ready(words: object["words"] as? Int ?? 0, commands: commands, llm: object["llm"] as? String ?? "")
         case "update":
             return .update(
                 settled: object["settled"] as? String ?? "",
@@ -156,6 +169,27 @@ final class EngineProcess {
             return .repolished(text: object["text"] as? String ?? "")
         case "instructed":
             return .instructed(text: object["text"] as? String ?? "")
+        case "chat_delta":
+            return .chatDelta(id: object["id"] as? String ?? "", text: object["text"] as? String ?? "")
+        case "chat_done":
+            return .chatDone(
+                id: object["id"] as? String ?? "", text: object["text"] as? String ?? "",
+                seconds: (object["seconds"] as? NSNumber)?.doubleValue, cancelled: object["cancelled"] as? Bool ?? false,
+                model: object["model"] as? String ?? "")
+        case "chat_reading":
+            return .chatReading(id: object["id"] as? String ?? "", index: object["index"] as? Int ?? 0, total: object["total"] as? Int ?? 0)
+        case "agent_progress":
+            return .agentProgress(id: object["id"] as? String ?? "", tokens: object["tokens"] as? Int ?? 0)
+        case "agent_plan":
+            return .agentPlan(id: object["id"] as? String ?? "", text: object["text"] as? String ?? "", seconds: (object["seconds"] as? NSNumber)?.doubleValue)
+        case "agent_error":
+            return .agentError(id: object["id"] as? String ?? "", message: object["message"] as? String ?? "")
+        case "chat_compacting":
+            return .chatCompacting(id: object["id"] as? String ?? "")
+        case "chat_compacted":
+            return .chatCompacted(id: object["id"] as? String ?? "", summary: object["summary"] as? String ?? "", count: object["count"] as? Int ?? 0)
+        case "chat_error":
+            return .chatError(id: object["id"] as? String ?? "", message: object["message"] as? String ?? "")
         case "error":
             return .error(object["message"] as? String ?? "")
         default:
@@ -177,7 +211,12 @@ final class EngineProcess {
     /// 録音中に1回: 入力先の窓に出ている文字（画面の語。エンジンは語だけを抜いて、文字は保存しない）
     func sendScreen(_ text: String) { send(["type": "screen", "text": text]) }
     /// 録音と認識結果を保存するか、何日残すか（0 は消さない）
-    func sendSaving(on: Bool, days: Int) { send(["type": "saving", "on": on, "days": days]) }
+    /// 録音の保存。オンの時は封じる鍵（チャットと同じ）も渡す（2.0.0b10。エンジンは鍵が無いと保存しない）。鍵はパイプで渡し、ファイルには書かない
+    func sendSaving(on: Bool, days: Int) {
+        var message: [String: Any] = ["type": "saving", "on": on, "days": days]
+        if on, let key = ChatVault.key { message["key"] = key.withUnsafeBytes { Data($0) }.base64EncodedString() }
+        send(message)
+    }
     /// 保存してある録音と認識結果をすべて消させる
     func sendDeleteRecordings() { send(["type": "recordings_delete"]) }
     /// 画面の語をすべて忘れさせる（メモリも、ファイルも）
@@ -207,6 +246,21 @@ final class EngineProcess {
     /// 別のLLMのAPIキー（名前 → キー）
     /// 整え用LLMを入れ替える（"auto" / "ume" / "take" / "matsu"）
     func sendLLM(tier: String) { send(["type": "llm", "tier": tier]) }
+    /// チャット（2.0）: 会話を渡して返事を作らせる（chat_delta と chat_done が返る）
+    func sendChat(id: String, messages: [[String: Any]], contextTokens: Int) {
+        send(["type": "chat", "id": id, "messages": messages, "max_tokens": 2048, "context_tokens": contextTokens])
+    }
+    /// エージェント（2.0）: フォルダの整理の計画を頼む
+    func sendAgentPlan(id: String, instruction: String, files: [[String: String]], folders: [String]) {
+        send(["type": "agent_plan", "id": id, "instruction": instruction, "files": files, "folders": folders])
+    }
+    /// エージェント（2.0）: 1件のファイルの中身を読ませる（rename / extract / summary）。答えは agent_plan で返る
+    func sendAgentAsk(id: String, task: String, name: String, instruction: String, text: String, image: String?) {
+        var message: [String: Any] = ["type": "agent_ask", "id": id, "task": task, "name": name, "instruction": instruction, "text": text]
+        if let image { let field = AgentModel.imageField(image); message[field.key] = field.value }
+        send(message)
+    }
+    func sendChatCancel(id: String) { send(["type": "chat_cancel", "id": id]) }
     func sendKeys(_ keys: [String: String]) { send(["type": "keys", "keys": keys]) }
     /// 16kHz・モノラル・16bitリトルエンディアンのPCM
     func sendAudio(_ pcm: Data) { send(["type": "audio", "pcm": pcm.base64EncodedString()]) }

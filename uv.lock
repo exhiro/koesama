@@ -234,7 +234,7 @@ dev = [
 
 [[package]]
 name = "haas2me"
-version = "0.20.3"
+version = "2.0.0b17"
 source = { editable = "." }
 default-groups = ["convert", "dev"]
 dependencies = [

@@ -69,7 +69,7 @@ final class WaveView: NSView {
 }
 
 final class Popup {
-    /// 小窓を出す場所（0.14.0。利用者:「アプリごとに位置が変わるのがいらつく。中央下に固定、をデフォルトに」）
+    /// 小窓を出す場所（0.14.0）
     enum Place: String, CaseIterable {
         case bottom, caret
         static let key = "popupPlace"

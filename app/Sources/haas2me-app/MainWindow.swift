@@ -6,7 +6,7 @@ import SwiftUI
 /// メインの窓（0.9.0）: 見る（ダッシュボード・履歴・統計）、設定する（音声とモデル・単語帳）、使う（段階3から）。
 /// 細かい設定は別の「設定」の窓。
 enum MainPage: String, CaseIterable, Identifiable {
-    case dashboard, history, stats, voice, vocab, edit, transcribe, help
+    case dashboard, history, stats, voice, vocab, chat, agent, edit, transcribe, meeting, help
     var id: String { rawValue }
 
     var title: String {
@@ -16,8 +16,11 @@ enum MainPage: String, CaseIterable, Identifiable {
         case .stats: return "統計"
         case .voice: return "音声とモデル"
         case .vocab: return "単語帳"
+        case .chat: return "チャット"
+        case .agent: return "エージェント"
         case .edit: return "編集モード"
         case .transcribe: return "ファイルの文字起こし"
+        case .meeting: return "会議・面談の録音"
         case .help: return "ヘルプ"
         }
     }
@@ -29,17 +32,20 @@ enum MainPage: String, CaseIterable, Identifiable {
         case .stats: return "chart.bar"
         case .voice: return "shippingbox"
         case .vocab: return "character.book.closed"
+        case .chat: return "bubble.left.and.text.bubble.right"
+        case .agent: return "wand.and.stars"
         case .edit: return "pencil.and.outline"
         case .transcribe: return "waveform.and.magnifyingglass"
+        case .meeting: return "record.circle"
         case .help: return "questionmark.circle"
         }
     }
 
     /// 左の一覧での名前（ベータの印と並べると収まらないものは短く）
-    var sidebarTitle: String { self == .transcribe ? "文字起こし" : title }
+    var sidebarTitle: String { self == .transcribe ? "文字起こし" : self == .meeting ? "録音" : title }
 
     /// 試験中の機能（「ベータ」の印を付ける）
-    var beta: Bool { self == .transcribe }
+    var beta: Bool { self == .transcribe || self == .chat || self == .agent || self == .meeting }
 
     var subtitle: String {
         switch self {
@@ -48,8 +54,11 @@ enum MainPage: String, CaseIterable, Identifiable {
         case .stats: return "履歴から数えた文字数。"
         case .voice: return "音声認識と整えに使うモデルと、この Mac に置いているデータ。どのモデルも、この Mac の中で動きます。"
         case .vocab: return "聞き違えられやすい名前や専門用語と、画面の文脈で覚えた言葉。"
+        case .chat: return ChatModel.iCloudOn ? "この Mac の中で動く AI と話す。AI に渡す分は外へ送りません。保存は暗号化して iCloud へ（鍵は送りません）。" : "この Mac の中で動く AI と話す。書いたことも返事も、外へは送りません。"
+        case .agent: return "AI に作業を頼む。計画を見て、確かめてから実行します。ファイルは消さず、元に戻せます。"
         case .edit: return "選択中の文章を、声と数字キーの指示で書き換える。"
         case .transcribe: return "音声や動画のファイルを、この Mac の中で文字にする。"
+        case .meeting: return "会議や面談を録音して、話し手つきで文字にする。すべてこの Mac の中で処理します。"
         case .help: return "説明書、はじめての案内、許可、版とライセンス。"
         }
     }
@@ -62,8 +71,10 @@ final class MainModel: ObservableObject {
     @Published var historyQuery = ""
     @Published var selectedID: String?
     @Published var statsRange = 0  // 0 = 30日、1 = 12週、2 = 12か月
+    @Published var confirmStatsReset = false
     @Published var vocabTab = 0  // 0 = 単語帳、1 = 覚えた言葉
     @Published var confirmDelete: HistoryEntry?
+    @Published var confirmDeleteAll = false
     /// 編集モードの練習の欄
     @Published var practice = "明日の打ち合わせなんですけど、ちょっと遅れるかもしれないので先に始めといてもらえると助かります。資料は後で送ります。"
     var onOpenSettings: (SettingsCategory?) -> Void = { _ in }
@@ -84,12 +95,14 @@ final class MainModel: ObservableObject {
 
     func reload() {
         entries = History.load()
+        stats = HistoryStats(entries: entries)
         if let id = selectedID, !entries.contains(where: { $0.id == id }) { selectedID = nil }
     }
 
     var historyOn: Bool { settings.historyOn }
 
-    var stats: HistoryStats { HistoryStats(entries: entries) }
+    /// 読み直した時に1回だけ作る（描くたびに作り直さない）
+    private(set) var stats = HistoryStats(entries: [])
 
     /// 新しい順。検索の言葉があれば、文章・整える前・アプリ・指示で絞る
     var filtered: [HistoryEntry] {
@@ -194,7 +207,7 @@ struct MainView: View {
         VStack(alignment: .leading, spacing: 2) {
             group("見る", [.dashboard, .history, .stats])
             group("設定する", [.voice, .vocab])
-            group("使う", [.edit, .transcribe])
+            group("使う", [.chat, .agent, .edit, .transcribe, .meeting])
             Spacer()
             SidebarRow(title: MainPage.help.title, icon: MainPage.help.icon, on: model.page == .help) { model.page = .help }
             SidebarRow(title: "設定", icon: "gearshape", on: false) { model.onOpenSettings(nil) }
@@ -226,8 +239,11 @@ struct MainView: View {
         case .voice:
             if let library = model.settings.library { LibraryTab(library: library) }
         case .vocab: VocabPage(model: model)
+        case .chat: ChatPage(chat: ChatModel.shared, model: model)
+        case .agent: AgentPage(agent: AgentModel.shared)
         case .edit: EditGuidePage(model: model)
         case .transcribe: FileTranscribePage()
+        case .meeting: MeetingPage { text in ChatModel.shared.newConversation(); ChatModel.shared.draft = text; model.page = .chat }
         case .help: HelpPage(model: model)
         }
     }
@@ -303,7 +319,15 @@ struct HistoryPage: View {
         } else {
             HStack(alignment: .top, spacing: 0) {
                 VStack(spacing: 8) {
-                    SearchField(text: $model.historyQuery, prompt: "履歴を検索")
+                    HStack(spacing: 6) {
+                        SearchField(text: $model.historyQuery, prompt: "履歴を検索")
+                        Menu {
+                            Button("履歴をすべて消す…", role: .destructive) { model.confirmDeleteAll = true }
+                                .disabled(model.entries.isEmpty)
+                        } label: { Image(systemName: "ellipsis.circle") }
+                            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                            .help("履歴をすべて消す")
+                    }
                     list
                 }
                 .frame(width: 330)
@@ -319,6 +343,12 @@ struct HistoryPage: View {
                     model.confirmDelete = nil
                 }
                 Button("やめる", role: .cancel) { model.confirmDelete = nil }
+            }
+            .alert("履歴をすべて消しますか？", isPresented: $model.confirmDeleteAll) {
+                Button("すべて消す", role: .destructive) { History.deleteAll() }
+                Button("やめる", role: .cancel) {}
+            } message: {
+                Text("\(model.entries.count)件の履歴と、統計が消えます。元には戻せません。")
             }
         }
     }
@@ -430,11 +460,24 @@ struct StatsPage: View {
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
+                    // 統計は履歴から数えるので、リセットは履歴を全部消すこと（2.0.0b10）
+                    HStack {
+                        Spacer()
+                        Button("統計をリセット…", role: .destructive) { model.confirmStatsReset = true }
+                            .disabled(stats.entries.isEmpty)
+                    }
                 }
                 .padding(.horizontal, 24).padding(.bottom, 24)
             }
+            .alert("統計をリセットします。履歴も全部消えますがよろしいですか？", isPresented: $model.confirmStatsReset) {
+                Button("履歴ごと消す", role: .destructive) { History.deleteAll() }
+                Button("やめる", role: .cancel) {}
+            } message: {
+                Text("統計は入力の履歴から数えているため、履歴（入力した文章・入力先のアプリ・話した長さ）もすべて消えます。元には戻せません。開発者向けの録音の保存は消えません。")
+            }
         }
     }
+
 
     private func chart(_ stats: HistoryStats) -> some View {
         let (unit, count, format): (Calendar.Component, Int, String) =
@@ -664,6 +707,138 @@ func renderMainCheck(root: String, out: String, page: String, history: String?) 
     if parts.count > 1 { model.statsRange = Int(parts[1]) ?? 0; model.vocabTab = Int(parts[1]) ?? 0 }
     model.reload()
     if model.page == .history { model.selectedID = model.entries.last?.id }
+    // チャットの見た目の確かめ（2.0）: 保存してある会話は読まず、見本を入れる
+    if model.page == .chat || model.page == .agent { LLMName.shared.current = "gemma-4-12B-it-4bit" }
+    if model.page == .chat {
+        ChatModel.file = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("koesama-chat-check.json")
+        let chat = ChatModel.shared
+        if parts.count > 1 && parts[1] == "0" {
+            chat.preview(conversations: [])
+            chat.newConversation()
+        } else {
+            var current = ChatConversation(updated: Date(), messages: [
+                ChatMessage(role: "user", text: "来週の社内勉強会の準備を手伝って。1月15日15時、3階の会議室B。"),
+                ChatMessage(role: "assistant", text: "承知しました。何から準備しますか？", seconds: 0.8),
+                ChatMessage(role: "user", text: "ローカルで動くAIの良いところを3つ、短く教えて。"),
+                ChatMessage(role: "assistant", text: "1. **プライバシーの保護**\nデータが外部に送信されないため、機密情報も安全に扱えます。\n2. **コストの削減**\nAPI の利用料がかかりません。\n3. **オフラインで動く**\nネットが無い場所でも使えます。", seconds: 2.3),
+                ChatMessage(role: "user", text: "2つ目をもう少し詳しく。"),
+            ])
+            // Markdown の見本（2.0.0b6、利用者のスクリーンショットで崩れていた形）: KOESAMA_CHAT_MD=1
+            if ProcessInfo.processInfo.environment["KOESAMA_CHAT_MD"] == "1" {
+                var reply = ChatMessage(role: "assistant", text: """
+                    ### このフレーズのポイント
+                    *   **「絶望の間なく」の意味：**
+                        「絶望が絶えることなく降り注ぐ」という、追い詰められた状態を表現しています。
+                    *   **切実な感情：**
+                        この一言から始まることで、**「どん底の苦しみに寄り添うための曲」**であることを伝えています。
+
+                    | 項目 | 内容 |
+                    |---|---|
+                    | 費用 | `0円` |
+                    | 速さ | 約2秒 |
+
+                    1. 最初の手順
+                    2. 次の手順
+                    """, seconds: 3.1)
+                reply.model = "Gemma 4 12B"
+                current.messages = [ChatMessage(role: "user", text: "歌い出しの意味は？"), reply]
+                current.summary = nil
+                current.summarized = 0
+                current.messages[current.messages.count - 1].references = [ChatRef(id: UUID(), title: "取材メモを時系列に並べ替えて")]
+                current.recall = true
+            }
+            current.summary = "- 勉強会: 1月15日15時、3階会議室B\n- 参加は営業8名・総務4名"
+            current.summarized = 2
+            chat.preview(conversations: [
+                current,
+                ChatConversation(updated: Date().addingTimeInterval(-3600 * 26), messages: [ChatMessage(role: "user", text: "取材メモを時系列に並べ替えて")]),
+                ChatConversation(updated: Date().addingTimeInterval(-3600 * 72), messages: [ChatMessage(role: "user", text: "", images: ["x.png"])]),
+            ])
+        }
+        // 書類の見本（2.0.0b8）: KOESAMA_CHAT_DOCS に書類のフォルダを渡すと、送った書類と、次に付ける書類を写す
+        if let folder = ProcessInfo.processInfo.environment["KOESAMA_CHAT_DOCS"] {
+            let url = URL(fileURLWithPath: folder)
+            ["家計.xlsx", "議事.docx"].forEach { chat.attach(file: url.appendingPathComponent($0)) }
+            let sent = chat.fileAttachments
+            chat.fileAttachments = []
+            chat.messages = [ChatMessage(role: "user", text: "11月の家賃と電気代の合計はいくら？", files: sent)]
+            var reply = ChatMessage(role: "assistant", text: "11月の家賃と電気代の合計は **106,432** 円です。", seconds: 0.5)
+            reply.model = "Gemma 4 12B"
+            chat.messages.append(reply)
+            ["説明.pptx", "請求.pdf"].forEach { chat.attach(file: url.appendingPathComponent($0)) }
+        }
+        // 画像の見本: KOESAMA_CHAT_IMAGE に画像のパスを渡すと、付けた画像の見た目も写す
+        if let path = ProcessInfo.processInfo.environment["KOESAMA_CHAT_IMAGE"], let image = NSImage(contentsOfFile: path) {
+            chat.attach(image)
+            let first = chat.attachments
+            chat.messages.append(ChatMessage(role: "user", text: "このレシートの合計といちばん高い品目は？", images: first))
+            chat.messages.append(ChatMessage(role: "assistant", text: "合計：¥2,010\nいちばん高い品目：季節のタルト（苺） ¥620", seconds: 4.7))
+            chat.attachments = []
+            let many = ProcessInfo.processInfo.environment["KOESAMA_CHAT_IMAGES"].flatMap(Int.init) ?? 1
+            for _ in 0 ..< many { chat.attach(image) }
+            if many > 1 {
+                chat.messages.append(ChatMessage(role: "user", text: "この7枚を比べて", images: chat.attachments.prefix(7).map { $0 }))
+                chat.attachments = []
+                for _ in 0 ..< many { chat.attach(image) }
+            }
+            chat.draft = "この表も読んで"
+        }
+    }
+    // エージェントの見た目の確かめ（2.0）: KOESAMA_AGENT_FILES（files.json）と KOESAMA_AGENT_PLAN（計画の文）で、計画の画面を写す
+    if model.page == .agent, let filesPath = ProcessInfo.processInfo.environment["KOESAMA_AGENT_FILES"],
+        let planPath = ProcessInfo.processInfo.environment["KOESAMA_AGENT_PLAN"],
+        let listed = try? JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: filesPath))) as? [[String: String]],
+        let text = try? String(contentsOfFile: planPath, encoding: .utf8),
+        let plan = AgentModel.parse(text, files: listed.compactMap { $0["name"] })
+    {
+        AgentModel.recordFolder = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("koesama-agent-check")
+        AgentModel.shared.preview(folder: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Downloads"),
+                                  summary: plan.summary, moves: plan.moves, stage: parts.count > 1 && parts[1] == "0" ? .idle : .review)
+    }
+    // エージェントの仕事ごとの案の画面（2.0.0b5）: KOESAMA_AGENT_TASK=duplicates|rename|extract|summary
+    if model.page == .agent, let raw = ProcessInfo.processInfo.environment["KOESAMA_AGENT_TASK"], let task = AgentTask(rawValue: raw) {
+        AgentModel.recordFolder = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("koesama-agent-check")
+        let downloads = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Downloads")
+        var items: [AgentItem] = []
+        var moves: [AgentMove] = []
+        var summary = ""
+        switch task {
+        case .duplicates:
+            moves = [AgentMove(name: "見積書 (1).pdf", folder: "重複", keep: "見積書.pdf"), AgentMove(name: "見積書 (2).pdf", folder: "重複", keep: "見積書.pdf"),
+                     AgentMove(name: "古い/IMG_0412.jpg", folder: "重複", keep: "IMG_0412.jpg")]
+            summary = "中身が同じファイルが2組ありました。1つずつ残し、ほかの3件を「重複」へ移します"
+        case .rename:
+            items = [AgentItem(name: "IMG_0412.png", text: "2026-12-19 ベーカリーのレシート"), AgentItem(name: "スクリーンショット 2026-12-03 10.12.44.png", text: "ディスク容量不足の保存エラー画面"),
+                     AgentItem(name: "scan0001.pdf", text: "2026-11 電気料金の請求書"), AgentItem(name: "新規テキスト.txt", text: "来週の打ち合わせメモ", include: false)]
+            summary = "4件を読みました。名前を変える案は3件です"
+        case .extract:
+            var a = AgentItem(name: "IMG_0412.png"); a.kind = "レシート"; a.date = "2026-12-19"; a.party = "ベーカリー こむぎ堂"; a.total = "2010"
+            var b = AgentItem(name: "scan0001.pdf"); b.kind = "請求書"; b.date = "2026-11-30"; b.party = "電力会社"; b.total = "8432"
+            var c = AgentItem(name: "スクリーンショット.png", include: false); c.kind = "その他"
+            items = [a, b, c]
+            summary = "3件を読みました。表に入れるのは2件です"
+        case .summary:
+            items = [AgentItem(name: "打ち合わせ.txt", text: "- 日時：12月24日（木）14時\n- 場所：会議室B\n- 議題：来年の予算と採用計画"),
+                     AgentItem(name: "IMG_0412.png", text: "- ベーカリーのレシート\n- 合計 2,010円")]
+            summary = "2件を読みました。まとめに入れるのは2件です"
+        case .records:
+            func row(_ file: String, _ date: String, _ item: String, _ value: String, _ unit: String, _ note: String = "") -> AgentItem {
+                var r = AgentItem(name: file); r.date = date; r.party = item; r.total = value; r.currency = unit; r.note = note; return r
+            }
+            items = [row("健診2025.pdf", "2025-06-12", "体重", "68.2", "kg"), row("健診2025.pdf", "2025-06-12", "LDLコレステロール", "142", "mg/dL", "H"),
+                     row("健診2026.pdf", "2026-06-10", "体重", "66.9", "kg"), row("健診2026.pdf", "2026-06-10", "LDLコレステロール", "128", "mg/dL"),
+                     row("カード明細_11月.pdf", "2026-11-03", "スーパー", "4280", "円")]
+            summary = "3件を読み、3件のファイルから5行の記録を取り出しました"
+        case .redact:
+            items = [AgentItem(name: "申込書.pdf", text: "山田 太郎", kind: "氏名", line: 3), AgentItem(name: "申込書.pdf", text: "東京都千代田区千代田1-1-1", kind: "住所", line: 5),
+                     AgentItem(name: "申込書.pdf", text: "090-1234-5678", kind: "電話", line: 6), AgentItem(name: "申込書.pdf", text: "taro@example.com", kind: "メール", line: 7, include: false),
+                     AgentItem(name: "レシート.png", text: "個人情報は見つかりませんでした", kind: "なし", include: false)]
+            summary = "2件を読み、1件のファイルで隠す所が3か所見つかりました"
+        case .organize:
+            break
+        }
+        AgentModel.shared.preview(folder: downloads, summary: summary, moves: moves, stage: .review, task: task, items: items)
+    }
     let host = NSHostingController(rootView: MainView(model: model))
     host.sizingOptions = []
     let window = NSWindow(contentViewController: host)

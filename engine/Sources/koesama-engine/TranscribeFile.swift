@@ -3,6 +3,8 @@
 // 止める時はプロセスを終わらせ、音声入力の間は一時停止させる（音声入力を待たせない）。
 // --progress: 標準出力に、進み具合を1行の JSON で書く（{"type":"progress",...}、最後に {"type":"done"}）。
 // 時間とメモリも結果に入れる（0.12.0 の測定にも使った）
+// 音声に「-」: 標準入力から 16kHz・16bit の PCM を終わりまで読む。結果に「-」: 結果を標準出力に {"type":"result",...} の1行で書く（2.0.0b10）。
+//   この時は途中の文章のファイル（.partial.txt）も書かず、進み具合の行に "partial" を入れる。平文の一時ファイルを作らないため
 import Darwin
 import Foundation
 import KoeSamaEngine
@@ -53,6 +55,8 @@ func transcribeFile(_ args: ArraySlice<String>) throws -> Int32 {
         say("使い方: koesama-engine transcribe-file <音声> <結果.json> [--tier 段|none] [--vocab vocab.txt] [--progress]")
         return 2
     }
+    let fromStdin = positional[0] == "-"
+    let toStdout = positional[1] == "-"
     let input = URL(fileURLWithPath: positional[0])
     let output = URL(fileURLWithPath: positional[1])
     // 標準出力は進み具合の JSON 専用（部品が何か書いても混ざらないよう、ファイル記述子1を標準エラーへ向ける）
@@ -93,7 +97,14 @@ func transcribeFile(_ args: ArraySlice<String>) throws -> Int32 {
     }
     let loaded = Date().timeIntervalSince(began)
     let afterLoad = footprint()
-    let audio = try loadPCM16(input)
+    let audio: [Float]
+    if fromStdin {
+        var data = FileHandle.standardInput.readDataToEndOfFile()
+        audio = pcm16(data)
+        data.resetBytes(in: 0 ..< data.count)
+    } else {
+        audio = try loadPCM16(input)
+    }
     let partial = output.deletingPathExtension().appendingPathExtension("partial.txt")
     let job = FileJob(audio: audio, recognizer: recognizer, polisher: polisher, words: FileJob.words(vocabulary), style: style,
                       blockChars: blockChars, chunkSeconds: chunkSeconds)
@@ -109,9 +120,11 @@ func transcribeFile(_ args: ArraySlice<String>) throws -> Int32 {
         let (done, total) = job.progress
         if done % 10 == 0 { say("\(done)/\(total)") }
         // 途中までの文章を毎回書いておく（アプリが止めた時に、そこまでを残す）
-        if progressLines { try? job.partialText.write(to: partial, atomically: true, encoding: .utf8) }
-        emit(["type": "progress", "stage": job.stage.rawValue, "done": done, "total": total, "latest": job.latest,
-              "polish": polisher != nil])
+        if progressLines && !toStdout { try? job.partialText.write(to: partial, atomically: true, encoding: .utf8) }
+        var line: [String: Any] = ["type": "progress", "stage": job.stage.rawValue, "done": done, "total": total, "latest": job.latest,
+                                   "polish": polisher != nil]
+        if toStdout { line["partial"] = job.partialText }
+        emit(line)
     }
     peak = max(peak, footprint())
     let total = Date().timeIntervalSince(work)
@@ -130,8 +143,15 @@ func transcribeFile(_ args: ArraySlice<String>) throws -> Int32 {
         "paragraphs_detail": job.paragraphs.map { ["start": $0.start, "raw": $0.raw, "text": $0.text, "accepted": $0.accepted] },
         "text": job.text,
     ]
-    let data = try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
-    try data.write(to: output)
+    if toStdout {
+        var line = report
+        line["type"] = "result"
+        let data = try JSONSerialization.data(withJSONObject: line, options: [.sortedKeys, .withoutEscapingSlashes])
+        out.write(data + Data("\n".utf8))
+    } else {
+        let data = try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+        try data.write(to: output)
+    }
     emit(["type": "done"])
     say(String(format: "できました: %.0f秒（実時間の %.2f 倍）、メモリの最大 %dMB", total, total / job.seconds, mb(peak)))
     return 0

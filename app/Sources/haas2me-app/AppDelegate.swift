@@ -147,10 +147,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: nil, queue: .main) { [weak self] _ in
             DispatchQueue.main.async { self?.updateDock() }
         }
+        History.sealOldLines()  // 2.0.0b9 までの平文の行を封じる
+        // 会議の録音（2.0.0b11）
+        let meeting = MeetingRecorder.shared
+        meeting.places = places
+        meeting.tier = { [weak self] in self?.llmTier ?? "auto" }
+        meeting.log = { line in log(line) }
+        MeetingStore.prune()
+        meetingWatch = meeting.$phase.receive(on: DispatchQueue.main).sink { [weak self] phase in
+            guard let self else { return }
+            self.updateMeetingMenu(phase)
+            DispatchQueue.main.async { self.setIcon() }
+        }
+        // 回復キーで鍵を替えたら、エンジンにも新しい鍵を渡す（録音の保存を新しい鍵で封じるため）
+        NotificationCenter.default.addObserver(forName: VaultRekey.changed, object: nil, queue: .main) { [weak self] _ in
+            guard let self, self.engineReady else { return }
+            self.engine.sendSaving(on: Recordings.enabled, days: Recordings.days)
+        }
         History.prune()
         if let settingsModel = settings?.model {
             onboarding = OnboardingWindow(settings: settingsModel)
             onboarding?.onShow = { [weak self] in self?.updateDock() }
+            onboarding?.model.onFinished = { [weak self] in
+                DispatchQueue.main.async { self?.mainWindow?.show(page: .dashboard) }
+            }
         }
         settings?.model.onDeleteRecordings = { [weak self] in
             self?.engine.sendDeleteRecordings()
@@ -160,7 +180,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         settings?.model.onHear = { [weak self] seconds, done in self?.hearOnce(seconds: seconds, done: done) ?? false }
         SettingsWindow.installMainMenu()
         engine.onMessage = { [weak self] message in self?.handle(message) }
+        // チャット（2.0）: 画面からの送信をエンジンへ
+        ChatModel.shared.sendToEngine = { [weak self] id, messages in
+            self?.engine.sendChat(id: id, messages: messages, contextTokens: ChatModel.contextTokens)
+        }
+        ChatModel.shared.cancelInEngine = { [weak self] id in self?.engine.sendChatCancel(id: id) }
+        // エージェント（2.0）: 計画づくりは、チャットと同じエンジンの仕事の枠を使う
+        AgentModel.shared.sendToEngine = { [weak self] id, instruction, files, folders in
+            self?.engine.sendAgentPlan(id: id, instruction: instruction, files: files, folders: folders)
+        }
+        AgentModel.shared.askEngine = { [weak self] id, task, name, instruction, text, image in
+            self?.engine.sendAgentAsk(id: id, task: task, name: name, instruction: instruction, text: text, image: image)
+        }
+        AgentModel.shared.cancelInEngine = { [weak self] id in self?.engine.sendChatCancel(id: id) }
         engine.onExit = { [weak self] status in
+            ChatModel.shared.engineRestarted()
+            AgentModel.shared.engineRestarted()
             self?.engineReady = false
             self?.onboarding?.model.engineReady = false
             self?.setState("認識エンジンが終了しました（\(status)）")
@@ -225,8 +260,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         let microphone = AVCaptureDevice.authorizationStatus(for: .audio)
         if microphone != .authorized { setState("マイクの許可が必要です（設定…の「一般」から）") }
-        if !OnboardingModel.isDone && trusted && microphone == .authorized && library.hasJapanese && library.hasAnyLLM {
-            // 案内を作る前から使っている人（許可もモデルもそろっている）には、自動では出さない（メニューから開ける）
+        if !OnboardingModel.isDone && !OnboardingModel.started && trusted && microphone == .authorized && library.hasJapanese && library.hasAnyLLM {
+            // 案内を作る前から使っている人（許可もモデルもそろっている）には、自動では出さない（メニューから開ける）。
+            // 案内の途中（許可を与えて起動し直した時）は除く。2.0.0b9 まで、モデルを残して設定だけ消すと、許可の後に案内が消えていた
             OnboardingModel.isDone = true
         }
         // KoeSama から引き継いだ後の1回だけ: 前のアプリを片づけるかを聞く（0.16.0）
@@ -274,6 +310,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         AXUIElementSetAttributeValue(application, "AXManualAccessibility" as CFString, kCFBooleanTrue)
     }
 
+    private var meetingWatch: AnyCancellable?
+    /// メニューから会議・面談を録音する（2.0.0b12）
+    private let meetingItem = NSMenuItem(title: "会議・面談を録音…", action: nil, keyEquivalent: "")
+    private let meetingStopItem = NSMenuItem(title: "録音を止める", action: nil, keyEquivalent: "")
+
+    private func updateMeetingMenu(_ phase: MeetingRecorder.Phase) {
+        switch phase {
+        case .idle: meetingItem.title = "会議・面談を録音…"
+        case .recording, .paused: meetingItem.title = "録音中 — 小窓を出す"
+        case .finishing: meetingItem.title = "録音の文字起こしを仕上げています…"
+        }
+        meetingItem.isEnabled = phase != .finishing
+        meetingStopItem.isHidden = !(phase == .recording || phase == .paused)
+    }
+
+    @objc private func meetingMenu() {
+        let meeting = MeetingRecorder.shared
+        guard meeting.phase == .idle else { MeetingPanel.shared.show(); return }
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = "録音することについて、相手の同意を取りましたか？"
+        alert.informativeText = "会議や面談を録音する時は、始める前に相手に伝えて、同意を取ってください。"
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 24))
+        field.placeholderString = "題名（空なら日時）"
+        alert.accessoryView = field
+        alert.addButton(withTitle: "録音を始める")
+        alert.addButton(withTitle: "やめる")
+        alert.window.initialFirstResponder = field
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let title = field.stringValue
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+            meeting.start(title: title)
+            if meeting.busy { MeetingPanel.shared.show() } else if !meeting.message.isEmpty { self.fail(meeting.message) }
+        }
+    }
+
+    @objc private func stopMeeting() { MeetingRecorder.shared.stop() }
+
     // MARK: メニュー
 
     private func setUpMenu() {
@@ -288,6 +362,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         fileItem.target = self
         fileItem.isHidden = true
         menu.addItem(fileItem)
+        meetingItem.action = #selector(meetingMenu)
+        meetingItem.target = self
+        menu.addItem(meetingItem)
+        meetingStopItem.action = #selector(stopMeeting)
+        meetingStopItem.target = self
+        meetingStopItem.isHidden = true
+        menu.addItem(meetingStopItem)
         menu.addItem(.separator())
         let main = NSMenuItem(title: "\(AppInfo.name) を開く…", action: #selector(openMain), keyEquivalent: "")
         main.target = self
@@ -529,7 +610,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         switch recording {
         case .dictate: statusIcon.set(.dictating)
         case .command: statusIcon.set(.commanding)
-        case nil: statusIcon.set(!engineReady ? .loading : (jobs.isEmpty ? .idle : .working))
+        case nil:
+            if MeetingRecorder.shared.phase == .recording || MeetingRecorder.shared.phase == .paused { statusIcon.set(.meeting); return }
+            statusIcon.set(!engineReady ? .loading : (jobs.isEmpty ? .idle : .working))
         }
     }
 
@@ -773,7 +856,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func handle(_ message: EngineProcess.Message) {
         switch message {
-        case .ready(let words, let list):
+        case .chatDelta(let id, let text):
+            ChatModel.shared.delta(id: id, text: text)
+            return
+        case .chatDone(let id, let text, let seconds, let cancelled, let model):
+            ChatModel.shared.done(id: id, text: text, seconds: seconds, cancelled: cancelled, model: model)
+            AgentModel.shared.interrupted(id: id)  // エージェントの計画づくりが打ち切られた時も chat_done が来る
+            return
+        case .agentProgress(let id, let tokens):
+            AgentModel.shared.progress(id: id, tokens: tokens)
+            return
+        case .agentPlan(let id, let text, let seconds):
+            AgentModel.shared.planned(id: id, text: text, seconds: seconds)
+            return
+        case .agentError(let id, let message):
+            AgentModel.shared.failed(id: id, message: message)
+            return
+        case .chatError(let id, let message):
+            ChatModel.shared.failed(id: id, message: message)
+            return
+        case .chatReading(let id, let index, let total):
+            ChatModel.shared.reading(id: id, index: index, total: total)
+            return
+        case .chatCompacting(let id):
+            ChatModel.shared.compacting(id: id)
+            return
+        case .chatCompacted(let id, let summary, let count):
+            ChatModel.shared.compacted(id: id, summary: summary, count: count)
+            return
+        case .ready(let words, let list, let llm):
+            LLMName.shared.current = llm
             log("エンジン準備完了（数字キーの指示: \(list.map { $0.title }.joined(separator: "、"))）")
             commands = list
             onboarding?.model.engineReady = true
@@ -931,7 +1043,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(NSMenuItem(title: "（まだありません）", action: nil, keyEquivalent: ""))
             return
         }
-        // 何のメニューか分かるように、見出し（どのアプリに入れた文か）と、文の頭を出す（0.12.0。利用者:「わかりにくい」）
+        // 何のメニューか分かるように、見出し（どのアプリに入れた文か）と、文の頭を出す（0.12.0）
         let where_ = last.app.isEmpty ? "" : "（\(last.app)）"
         if #available(macOS 14.0, *) {
             menu.addItem(.sectionHeader(title: "いま入れた文\(where_)"))
@@ -963,7 +1075,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             item("整える前に戻す", "話したままの文に置き換える", "arrow.uturn.backward", #selector(revertToRaw),
                  enabled: !last.raw.isEmpty && last.raw != last.text)
         }
-        // 指示で書き換える（0.12.8。利用者:「印から、今入力した文字に英語にする、とかできへんの？」）
+        // 指示で書き換える（0.12.8）
         if !commands.isEmpty {
             let root = NSMenuItem(title: "指示で書き換える", action: nil, keyEquivalent: "")
             root.image = NSImage(systemSymbolName: "sparkles", accessibilityDescription: nil)

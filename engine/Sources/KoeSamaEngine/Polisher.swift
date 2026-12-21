@@ -4,6 +4,7 @@ import Foundation
 import MLX
 import MLXLLM
 import MLXLMCommon
+import MLXVLM
 import Tokenizers
 
 // MARK: 置き場
@@ -150,8 +151,22 @@ public final class Polisher: ReadingAsker, @unchecked Sendable {
         self.fixWords = fixWords
         self.readings = readings
         let dir = modelDirectory
-        let loaded = try waitFor { try await LLMModelFactory.shared.load(from: dir, using: FolderTokenizerLoader()) }
-        context = loaded
+        // 2.0: 画像も読めるモデル（Gemma 4 など）は、画像の作り（MLXVLM）で1回だけ読み、同じ重みで文字だけの実装も作る。
+        // 整えとチャットは今までの実装（Python と結果を合わせてきた方）、画像は画像の実装。メモリはほぼ同じ（SharedGemma.swift）。
+        // KOESAMA_LLM_TEXT_ONLY=1 で今までの読み方
+        if Polisher.canSee(dir), ProcessInfo.processInfo.environment["KOESAMA_LLM_TEXT_ONLY"] != "1" {
+            let seeing = try waitFor { try await VLMModelFactory.shared.load(from: dir, using: FolderTokenizerLoader()) }
+            let text = try SharedGemma.textModel(sharingWith: seeing.model, directory: dir)
+            context = ModelContext(configuration: seeing.configuration, model: text, processor: seeing.processor, tokenizer: seeing.tokenizer)
+            if let detailed = SharedGemma.detailedProcessor(directory: dir, tokenizer: seeing.tokenizer) {
+                visionContext = ModelContext(configuration: seeing.configuration, model: seeing.model, processor: detailed, tokenizer: seeing.tokenizer)
+            } else {
+                visionContext = seeing
+            }
+        } else {
+            context = try waitFor { try await LLMModelFactory.shared.load(from: dir, using: FolderTokenizerLoader()) }
+            visionContext = nil
+        }
         remote = nil
         remoteKey = { nil }
     }
@@ -159,6 +174,7 @@ public final class Polisher: ReadingAsker, @unchecked Sendable {
     /// 外部の LLM（OpenAI 形式）で整える。手元の Gemma は読まないので、そのぶんのメモリを使わない。
     /// 整えの確かめ（mergePunctuation、長さ）は手元の時と同じにかける
     public init(remote: Remote, readings: Readings, key: @escaping () -> String?, fixWords: Bool = true) {
+        visionContext = nil
         name = "\(remote.name)（\(remote.model)）"
         self.fixWords = fixWords
         self.readings = readings
@@ -168,6 +184,18 @@ public final class Polisher: ReadingAsker, @unchecked Sendable {
     }
 
     public var isRemote: Bool { remote != nil }
+    /// 画像を読む実装（2.0）。重みは context のモデルと同じものを使う。画像を読めないモデルや外部の LLM では nil
+    let visionContext: ModelContext?
+    public var canSeeImages: Bool { visionContext != nil }
+
+    /// モデルのフォルダの config.json に画像の設定があり、MLXVLM が知っている型か
+    static func canSee(_ dir: URL) -> Bool {
+        guard let data = try? Data(contentsOf: dir.appendingPathComponent("config.json")),
+            let config = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            config["vision_config"] != nil, let type = config["model_type"] as? String
+        else { return false }
+        return ["gemma4_unified", "gemma4", "gemma3"].contains(type)
+    }
     /// 外部の LLM の途中の答えを受け取る（0.8.5。Server が全文の整えと指示の間だけ設定する）
     public var onProgress: Remote.Progress?
     public var remoteName: String? { remote?.name }

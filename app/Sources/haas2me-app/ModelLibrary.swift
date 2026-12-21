@@ -582,6 +582,7 @@ enum Uninstaller {
         guard places.kind == .bundled, let id = Bundle.main.bundleIdentifier else { return }
         let fm = FileManager.default
         Keychain.deleteAll()
+        ChatVault.deleteKey()  // 保存の鍵（チャット・履歴・録音などを封じる鍵）。iCloud Drive の会話は残る（回復キーがあれば別の Mac で開ける）
         SettingsModel.unregisterLoginItem()
         UserDefaults.standard.removePersistentDomain(forName: id)
         UserDefaults.standard.synchronize()
